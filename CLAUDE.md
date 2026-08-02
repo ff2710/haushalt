@@ -11,10 +11,13 @@ Ehemals reine „Haushalts-App", jetzt der **Bau-Stamm für die ultimative pers�
 
 Der alte Finanztracker (`dev-workspace/finanztracker/`) ist reine **Logik-Quelle** zum Portieren, wird nicht weitergebaut.
 
+**Stand (2026-08-02):** Phasen 0–3 sind gebaut und live, die Backup-Funktion ebenfalls. Persönlich hat die Tabs Übersicht, Analyse, Umsätze, Planung (Ziele · Kaskade · Töpfe · Schulden · Fixkosten · Kategorien), Konten. Als Nächstes Phase 4. Details je Phase: `docs/all-in-one-plan.md` §4.
+
 ## Stack & Start
 
 - **Frontend:** React + TypeScript + Vite + Tailwind. Animationen framer-motion, Drag&Drop dnd-kit.
-- **Backend:** Supabase — Auth, Postgres, Realtime, Storage. Schema in `supabase/schema.sql`.
+- **Backend:** Supabase — Auth, Postgres, Realtime, Storage. Schema: `supabase/schema.sql` (Gemeinsam), `supabase/schema-personal.sql` (Persönlich, alles `pf_`).
+- **Diagramme:** bewusst ohne Chart-Bibliothek. Sankey-Layout in `src/lib/sankeyLayout.ts`, Donut in `DonutChart.tsx`, gerendert als eigenes SVG — passend zu den handgezeichneten Icons in `ui/Icon.tsx`.
 - **Start:** `npm install`, `.env` aus `.env.example` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`), `npm run dev`.
 - **Test-Login:** Zugangsdaten für manuelle Funktionstests (localhost) in `docs/test-credentials.md` (gitignored, nicht im Repo).
 - **Deploy:** Push auf `main` → GitHub Actions → GitHub Pages. Automatisch.
@@ -24,10 +27,14 @@ Der alte Finanztracker (`dev-workspace/finanztracker/`) ist reine **Logik-Quelle
 
 - Supabase ist die Quelle der Wahrheit; keine Geschäftslogik doppelt.
 - **Gemeinsam-Tabellen:** RLS `authenticated_all` (Bestand: `settings`, `stores`, `categories`, `shopping_items`, `expenses`, `settlements`).
-- **Persönlich-Tabellen:** Prefix `pf_`, Spalte `owner_id uuid not null references auth.users(id) default auth.uid()`, RLS `using (owner_id = auth.uid()) with check (owner_id = auth.uid())`.
+- **Persönlich-Tabellen:** Prefix `pf_`, Spalte `owner_id uuid not null references auth.users(id) default auth.uid()`, RLS `using (owner_id = auth.uid()) with check (owner_id = auth.uid())`. Bestand: `pf_accounts`, `pf_cash_locations`, `pf_categories`, `pf_transactions`, `pf_import_batches`, `pf_fixed_costs`, `pf_recurring_income`, `pf_variable_estimates`, `pf_monthly_plan`, `pf_pots`, `pf_debts`, `pf_allocation_steps`.
+- **Fremdschlüssel zwischen `pf_`-Tabellen immer zusammengesetzt über `(owner_id, id)`.** FK-Prüfungen umgehen RLS; ein reiner FK auf `(id)` ließe sich mit einer fremden UUID unterlaufen.
+- Das Frontend sendet `owner_id` **nie** selbst mit — der Default `auth.uid()` setzt sie serverseitig.
 - Schema-Änderungen idempotent (`create table if not exists`, Policies `drop policy if exists` davor).
 - Neue realtime-relevante Tabellen zur Publication + `replica identity full` hinzufügen (Muster siehe `schema.sql`).
 - Datum ISO `YYYY-MM-DD`, Monat `YYYY-MM`.
+- **Eine Aggregationskette, keine zweite Rechenstelle:** Buchung → Unterkategorie → Hauptkategorie → Topf (`pf_categories.planning_bucket`). Wer eine Topf-Summe braucht, holt sie aus `src/lib/buckets.ts`; Ist-Ansicht und Planung dürfen nicht getrennt rechnen, sonst driften die Zahlen auseinander.
+- **Neues anlegen:** überall der kleine graue Plus-Button (`ui/AddButton.tsx`), nie eine gestrichelte Ghost-Karte. Anlege-Dialoge sind kontextbestimmt — „+ Ausgaben-Kategorie" legt genau das an und fragt Typ/Elternteil nicht noch einmal ab.
 
 ## Nicht verhandelbar (bei Geld)
 
@@ -36,8 +43,8 @@ Der alte Finanztracker (`dev-workspace/finanztracker/`) ist reine **Logik-Quelle
 - Dubletten-Erkennung **deterministisch/regelbasiert** (Betrag + Datum ±3 Tage + normalisierter Text), nie geraten. Verdächtiges → Review-Screen, Mensch entscheidet, nichts still doppelt/gelöscht.
 - Löschen/Überschreiben nachvollziehbar: Import = rückgängig machbarer Batch (`pf_import_batches`).
 - **RLS-Isolation strikt:** Privatdaten sieht die Partnerin nie. Kein Service-Role-Key im Frontend. Gegen Leaks testen (User B darf Zeilen von User A nie lesen).
-- **Repo ist öffentlich:** Backups/Exporte mit echten Daten (Namen, E-Mails, Ausgaben) dürfen **nie** in den Repo-Baum. Außerhalb ablegen; `docs/backups/` ist gitignored. Gilt auch für die spätere „Backup jetzt"-Funktion (Phase 7) — schreibt nie ins Repo.
-- **Backup:** Export-Funktion (kompletter Bestand als JSON/CSV) ist Pflichtteil, kein Nice-to-have.
+- **Repo ist öffentlich:** Backups/Exporte mit echten Daten (Namen, E-Mails, Ausgaben) dürfen **nie** in den Repo-Baum. Außerhalb ablegen; `docs/backups/` ist gitignored. Gilt auch für „Backup jetzt" — die Funktion schreibt in den Download-Ordner des Browsers, nie ins Repo.
+- **Backup:** Export-Funktion (kompletter Bestand als JSON) ist Pflichtteil, kein Nice-to-have. Gebaut in `src/lib/backup.ts` + `src/services/backupService.ts`, Einstiegspunkt Einstellungen → „Backup jetzt". Beim Erweitern um neue Tabellen: `ALL_TABLES` in `lib/backup.ts` mitpflegen, sonst fehlen sie stillschweigend. Und **nie `select('*')` ohne Seitenlogik** — PostgREST deckelt die Antwort serverseitig und meldet dabei keinen Fehler; eine so entstandene Datei behauptet vollständig zu sein und ist es nicht. Deshalb seitenweise laden und gegen `count: 'exact'` gegenprüfen.
 
 ## Review
 
