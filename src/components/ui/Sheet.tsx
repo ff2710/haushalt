@@ -12,7 +12,7 @@
 // brauchen deshalb keine Zuruecksetz-Effekte.
 
 import {
-  Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode,
+  Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -83,6 +83,9 @@ interface Props {
   dirty?: boolean
   /** 'large' reicht bis unter die Statusleiste, 'auto' passt sich an. */
   size?: 'auto' | 'large'
+  /** Wechselt das Sheet zwischen Unterseiten, merkt es sich je Schluessel die
+   *  Scrollposition. */
+  page?: string
 }
 
 export default function Sheet(props: Props) {
@@ -90,9 +93,14 @@ export default function Sheet(props: Props) {
 }
 
 function SheetLayer({
-  title, onClose, children, confirm, cancelLabel = 'Abbrechen', onBack, dirty = false, size = 'auto',
+  title, onClose, children, confirm, cancelLabel = 'Abbrechen', onBack, dirty = false, size = 'auto', page = '',
 }: Props) {
   const ref = useRef<HTMLDivElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const scrolled = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = scrolled.current.get(page) ?? 0
+  }, [page])
   const present = useIsPresent()
   const controls = useDragControls()
   const keyboard = useKeyboardInset()
@@ -191,7 +199,7 @@ function SheetLayer({
             <div className="grid min-h-[3rem] grid-cols-[1fr_auto_1fr] items-center gap-2">
               <div className="justify-self-start">
                 {onBack ? (
-                  <button type="button" onClick={onBack} className={headerBtn}>
+                  <button type="button" onClick={onBack} disabled={busy} className={headerBtn}>
                     <ChevronRightIcon size={18} className="-ml-1 rotate-180" />
                     Zurück
                   </button>
@@ -220,7 +228,13 @@ function SheetLayer({
               </div>
             </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-1">
+          <div
+            ref={bodyRef}
+            onScroll={(e) => scrolled.current.set(page, e.currentTarget.scrollTop)}
+            aria-busy={busy}
+            // Waehrend des Sicherns nichts mehr aendern oder weiterblaettern.
+            className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-1 ${busy ? 'pointer-events-none' : ''}`}
+          >
             {failed && (
               <p role="alert" className="mb-3 rounded-xl bg-negative/10 px-3 py-2 text-footnote text-negative">
                 Nicht gespeichert. Deine Eingaben sind noch da, versuch es noch einmal.

@@ -78,8 +78,9 @@ export function AmountRow({
 
 /** Auswahl mit dem nativen iOS-Auswahlrad. */
 export function SelectRow({
-  label, value, onChange, children,
+  label, value, onChange, children, disabled,
 }: {
+  disabled?: boolean
   label: string
   value: string
   onChange: (value: string) => void
@@ -92,8 +93,9 @@ export function SelectRow({
       <select
         id={id}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className="min-w-0 flex-1 appearance-none truncate bg-transparent py-2.5 text-right text-body text-label2 focus:outline-none"
+        className="min-w-0 flex-1 appearance-none truncate bg-transparent py-2.5 text-right text-body text-label2 focus:outline-none disabled:opacity-50"
         style={{ textAlignLast: 'right' }}
       >
         {children}
@@ -137,9 +139,10 @@ export function DateRow({
 }
 
 export function ToggleRow({
-  label, hint, checked, onChange,
+  label, hint, checked, onChange, disabled,
 }: {
   label: string
+  disabled?: boolean
   hint?: string
   checked: boolean
   onChange: (checked: boolean) => void
@@ -149,8 +152,9 @@ export function ToggleRow({
       type="button"
       role="switch"
       aria-checked={checked}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={row + ' w-full justify-between py-2 text-left'}
+      className={row + ' w-full justify-between py-2 text-left disabled:opacity-50'}
     >
       <span className="min-w-0">
         <span className="block text-body text-label">{label}</span>

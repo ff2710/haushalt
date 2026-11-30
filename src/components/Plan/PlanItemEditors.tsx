@@ -1,5 +1,5 @@
 // Die Unterseiten des Planen-Sheets: ein Posten, ein Lebensbereich, ein
-// Vorhaben. "Fertig" geht zurueck zur Uebersicht; gespeichert wird dort.
+// Vorhaben. Nur Inhalt — Kopfzeile und "Fertig" stellt PlanEditor.
 
 import { useState } from 'react'
 import { usePersonal } from '../../context/PersonalContext'
@@ -7,25 +7,13 @@ import { netAmount } from '../../lib/plan'
 import { dayText, monthName } from '../../lib/planText'
 import { formatMoney } from '../../lib/utils'
 import { formatAmountInput, plural } from '../../lib/format'
-import Sheet from '../ui/Sheet'
 import { Group, Row } from '../ui/List'
 import { AmountRow, DateRow, SelectRow, TextRow, ToggleRow } from '../ui/Fields'
-import { amountOf, toNumbers, type EditItem } from './editModel'
+import { amountOf, areaCategory, toNumbers, type EditItem } from './editModel'
 
 interface Common {
   onChange: (patch: Partial<EditItem>) => void
   onRemove: () => void
-  onBack: () => void
-  onClose: () => void
-  dirty: boolean
-}
-
-function SubSheet({ title, onBack, onClose, dirty, children }: Pick<Common, 'onBack' | 'onClose' | 'dirty'> & { title: string; children: React.ReactNode }) {
-  return (
-    <Sheet title={title} size="large" onClose={onClose} onBack={onBack} dirty={dirty} confirm={{ label: 'Fertig', keepOpen: true, onConfirm: onBack }}>
-      <div className="space-y-6 pt-2">{children}</div>
-    </Sheet>
-  )
 }
 
 const noSubmit = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -33,7 +21,7 @@ const noSubmit = (e: React.KeyboardEvent<HTMLInputElement>) => {
 }
 
 const DeleteButton = ({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) => (
-  <Group footer={disabled ? 'Vom Spartopf abgebucht. Öffne das Vorhaben in der Übersicht zuerst wieder.' : undefined}>
+  <Group>
     <button type="button" onClick={onClick} disabled={disabled} className="min-h-[2.75rem] w-full text-body text-negative active:bg-fill/15 disabled:opacity-40">
       {label}
     </button>
@@ -47,11 +35,10 @@ export function ItemEditor({ item, groups, ...p }: Common & { item: EditItem; gr
   const isIncome = item.kind === 'income'
   const isFixed = item.kind === 'fixed'
   const isSaving = item.kind === 'saving'
-  const title = isIncome ? 'Einnahme' : isFixed ? 'Fixkosten' : 'Sparen'
   const dayName = isIncome ? 'Eingangstag' : isFixed ? 'Abbuchungstag' : 'Überweisungstag'
 
   return (
-    <SubSheet title={title} {...p}>
+    <>
       <Group>
         {!isSaving && (
           <TextRow label="Name" value={item.name} autoFocus={!item.name} onChange={(name) => p.onChange({ name })} onKeyDown={noSubmit} />
@@ -106,7 +93,7 @@ export function ItemEditor({ item, groups, ...p }: Common & { item: EditItem; gr
           <DeleteButton label="Aus dem Plan entfernen" onClick={p.onRemove} />
         </>
       )}
-    </SubSheet>
+    </>
   )
 }
 
@@ -119,11 +106,25 @@ export function AreaEditor({
   onProject: (id: string) => void
   onAddProject: () => void
 }) {
+  const { categories } = usePersonal()
+  const mains = categories.filter((c) => c.type === 'expense' && !c.parent_id)
+
   return (
-    <SubSheet title="Lebensbereich" {...p}>
-      <Group footer="Gebuchte Ausgaben dieser Kategorie zählen automatisch gegen den Betrag.">
+    <>
+      <Group>
         <TextRow label="Name" value={area.name} autoFocus={!area.name} onChange={(name) => p.onChange({ name })} onKeyDown={noSubmit} />
         <AmountRow label="Betrag" allowZero value={area.amountText} onChange={(amountText) => p.onChange({ amountText })} onKeyDown={noSubmit} />
+      </Group>
+
+      <Group footer="Gebuchte Ausgaben dieser Kategorie zählen automatisch gegen den Betrag.">
+        <SelectRow
+          label="Zählt Buchungen aus"
+          value={areaCategory(area, categories) ?? ''}
+          onChange={(v) => p.onChange({ category_id: v || null })}
+        >
+          <option value="">Neuer Kategorie</option>
+          {mains.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </SelectRow>
       </Group>
 
       <Group header="Vorhaben" footer="Einzelnes, das zum Betrag dazukommt, etwa Karten oder ein Ausflug.">
@@ -145,7 +146,7 @@ export function AreaEditor({
         disabled={projects.some((pr) => booked.has(pr.id))}
         onClick={p.onRemove}
       />
-    </SubSheet>
+    </>
   )
 }
 
@@ -157,10 +158,10 @@ export function ProjectEditor({
   const share = project.pot_id ? amountOf(project.potText) : 0
 
   return (
-    <SubSheet title="Vorhaben" {...p}>
+    <>
       <Group>
         <TextRow label="Name" value={project.name} autoFocus={!project.name} onChange={(name) => p.onChange({ name })} onKeyDown={noSubmit} />
-        <AmountRow label="Kosten" allowZero value={project.amountText} onChange={(amountText) => p.onChange({ amountText })} onKeyDown={noSubmit} />
+        <AmountRow label="Kosten" allowZero disabled={booked} value={project.amountText} onChange={(amountText) => p.onChange({ amountText })} onKeyDown={noSubmit} />
       </Group>
 
       <Group>
@@ -177,7 +178,9 @@ export function ProjectEditor({
       {pots.length > 0 && (
         <Group
           footer={
-            project.pot_id
+            booked
+              ? 'Vom Spartopf abgebucht. Kosten und Anteil lassen sich erst ändern, wenn du das Vorhaben in der Übersicht wieder öffnest.'
+              : project.pot_id
               ? `${monthName(month)} belastet: ${formatMoney(netAmount(toNumbers(project)))}.${
                   share > total ? ' Mehr als die Kosten wird nicht gezählt.' : ''
                 }`
@@ -186,6 +189,7 @@ export function ProjectEditor({
         >
           <ToggleRow
             label="Teil aus einem Spartopf"
+            disabled={booked}
             checked={project.pot_id !== null}
             onChange={(on) =>
               p.onChange({
@@ -196,18 +200,18 @@ export function ProjectEditor({
           />
           {project.pot_id !== null && (
             <>
-              <SelectRow label="Spartopf" value={project.pot_id} onChange={(pot_id) => p.onChange({ pot_id })}>
+              <SelectRow label="Spartopf" disabled={booked} value={project.pot_id} onChange={(pot_id) => p.onChange({ pot_id })}>
                 {pots.map((pot) => (
                   <option key={pot.id} value={pot.id}>{pot.name} ({formatMoney(Number(pot.current_amount))})</option>
                 ))}
               </SelectRow>
-              <AmountRow label="Davon aus dem Topf" allowZero value={project.potText} onChange={(potText) => p.onChange({ potText })} onKeyDown={noSubmit} />
+              <AmountRow label="Davon aus dem Topf" allowZero disabled={booked} value={project.potText} onChange={(potText) => p.onChange({ potText })} onKeyDown={noSubmit} />
             </>
           )}
         </Group>
       )}
 
       <DeleteButton label="Vorhaben entfernen" disabled={booked} onClick={p.onRemove} />
-    </SubSheet>
+    </>
   )
 }

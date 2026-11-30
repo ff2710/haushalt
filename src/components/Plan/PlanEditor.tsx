@@ -7,7 +7,7 @@ import { usePlan } from '../../context/PlanContext'
 import { usePersonal } from '../../context/PersonalContext'
 import {
   daysInMonth, dismissedAfterEdit, netAmount, perDay, planTotals, proposeFirstPlan,
-  proposeNextPlan, shiftMonth, toDraft,
+  proposeNextPlan, toDraft,
 } from '../../lib/plan'
 import { monthName, signedMoney } from '../../lib/planText'
 import { isBadEuroInput, parseEuroInput } from '../../lib/amount'
@@ -18,7 +18,7 @@ import { Group } from '../ui/List'
 import AddButton from '../ui/AddButton'
 import { ChevronRightIcon } from '../ui/Icon'
 import { AreaEditor, ItemEditor, ProjectEditor } from './PlanItemEditors'
-import { newItem, toEdit, toNumbers, type EditItem } from './editModel'
+import { areaConflict, isAbandoned, newItem, toEdit, toNumbers, type EditItem } from './editModel'
 import type { PfPlanItemKind } from '../../types'
 
 type View = { type: 'main' } | { type: 'item'; id: string } | { type: 'area'; id: string } | { type: 'project'; id: string }
@@ -84,23 +84,29 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
     setItems((list) => [...list, item])
     setView({ type: item.kind === 'area' ? 'area' : item.kind === 'project' ? 'project' : 'item', id: item.id })
   }
-  /** Beim Zurueck: was leer geblieben ist, entsteht gar nicht erst. */
-  const leave = (id: string, to: View) => {
-    const item = items.find((i) => i.id === id)
-    if (item && !item.name.trim() && !item.amountText.trim()) remove(id)
-    setView(to)
+  const [startIds] = useState(() => new Set(start.drafts.map((d) => d.id)))
+  const current = view.type === 'main' ? undefined : items.find((i) => i.id === view.id)
+  const parent: View =
+    view.type === 'project' && current ? { type: 'area', id: current.parent_id as string } : { type: 'main' }
+
+  /** Beim Zurueck: was neu und leer geblieben ist, entsteht gar nicht erst. */
+  const back = () => {
+    if (current && isAbandoned(current, items, startIds)) remove(current.id)
+    setView(parent)
+  }
+  const removeCurrent = () => {
+    if (current) remove(current.id)
+    setView(parent)
   }
 
-  const problem = (() => {
-    const bad = items.find(
-      (i) => isBadEuroInput(i.amountText, { allowZero: true }) || (i.pot_id !== null && isBadEuroInput(i.potText, { allowZero: true })),
-    )
-    if (bad) return `Betrag bei „${bad.name || 'neuem Posten'}“ ist nicht eindeutig.`
-    if (items.some((i) => !i.name.trim())) return 'Ein Posten hat noch keinen Namen.'
-    const areas = items.filter((i) => i.kind === 'area').map((i) => i.name.trim().toLowerCase())
-    if (new Set(areas).size !== areas.length) return 'Zwei Lebensbereiche heißen gleich.'
-    return null
-  })()
+  const invalid = items.find(
+    (i) => isBadEuroInput(i.amountText, { allowZero: true }) || (i.pot_id !== null && isBadEuroInput(i.potText, { allowZero: true })),
+  )
+  const problem = invalid
+    ? `Betrag bei „${invalid.name || 'neuem Posten'}“ ist nicht eindeutig.`
+    : items.some((i) => !i.name.trim())
+      ? 'Ein Posten hat noch keinen Namen.'
+      : areaConflict(items, categories)
 
   const save = async () => {
     const final = drafts.map((d, position) => ({ ...d, name: d.name.trim(), position }))
@@ -112,51 +118,41 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
     return ok
   }
 
-  const current = view.type === 'main' ? null : items.find((i) => i.id === view.id)
-
-  if (view.type === 'area' && current) {
-    return (
-      <AreaEditor
-        area={current}
-        projects={items.filter((i) => i.parent_id === current.id)}
-        booked={booked}
-        onChange={(patch) => update(current.id, patch)}
-        onProject={(id) => setView({ type: 'project', id })}
-        onAddProject={() => add(newItem('project', items.length, { parent_id: current.id }))}
-        onRemove={() => { remove(current.id); setView({ type: 'main' }) }}
-        onBack={() => leave(current.id, { type: 'main' })}
-        onClose={onClose}
-        dirty={dirty}
-      />
-    )
-  }
-  if (view.type === 'project' && current) {
-    const parent: View = { type: 'area', id: current.parent_id as string }
-    return (
-      <ProjectEditor
-        month={month}
-        project={current}
-        booked={booked.has(current.id)}
-        onChange={(patch) => update(current.id, patch)}
-        onRemove={() => { remove(current.id); setView(parent) }}
-        onBack={() => leave(current.id, parent)}
-        onClose={onClose}
-        dirty={dirty}
-      />
-    )
-  }
-  if (view.type === 'item' && current) {
-    return (
-      <ItemEditor
-        item={current}
-        groups={[...new Set(items.filter((i) => i.kind === 'fixed' && i.group_name).map((i) => i.group_name))]}
-        onChange={(patch) => update(current.id, patch)}
-        onRemove={() => { remove(current.id); setView({ type: 'main' }) }}
-        onBack={() => leave(current.id, { type: 'main' })}
-        onClose={onClose}
-        dirty={dirty}
-      />
-    )
+  const subpage = current && {
+    title:
+      view.type === 'area' ? 'Lebensbereich'
+      : view.type === 'project' ? 'Vorhaben'
+      : current.kind === 'income' ? 'Einnahme' : current.kind === 'fixed' ? 'Fixkosten' : 'Sparen',
+    content: (
+      <div key={current.id} className="space-y-6 pt-2">
+        {view.type === 'area' ? (
+          <AreaEditor
+            area={current}
+            projects={items.filter((i) => i.parent_id === current.id)}
+            booked={booked}
+            onChange={(patch) => update(current.id, patch)}
+            onProject={(id) => setView({ type: 'project', id })}
+            onAddProject={() => add(newItem('project', items.length, { parent_id: current.id }))}
+            onRemove={removeCurrent}
+          />
+        ) : view.type === 'project' ? (
+          <ProjectEditor
+            month={month}
+            project={current}
+            booked={booked.has(current.id)}
+            onChange={(patch) => update(current.id, patch)}
+            onRemove={removeCurrent}
+          />
+        ) : (
+          <ItemEditor
+            item={current}
+            groups={[...new Set(items.filter((i) => i.kind === 'fixed' && i.group_name).map((i) => i.group_name))]}
+            onChange={(patch) => update(current.id, patch)}
+            onRemove={removeCurrent}
+          />
+        )}
+      </div>
+    ),
   }
 
   const of = (kind: PfPlanItemKind) => items.filter((i) => i.kind === kind)
@@ -176,25 +172,35 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
     </div>
   )
 
+  // Ein einziges Sheet fuer alle Seiten: so bleiben Verwerfen-Frage,
+  // Scrollposition und Tastatur beim Blaettern erhalten.
   return (
     <Sheet
-      title={`${monthName(month)} planen`}
+      title={subpage ? subpage.title : `${monthName(month)} planen`}
       size="large"
+      page={subpage && current ? current.id : 'main'}
       onClose={onClose}
+      onBack={subpage ? back : undefined}
       dirty={dirty}
-      confirm={{ label: 'Sichern', disabled: problem !== null, onConfirm: save }}
+      confirm={
+        subpage
+          ? { label: 'Fertig', keepOpen: true, onConfirm: back }
+          : { label: 'Sichern', disabled: problem !== null, onConfirm: save }
+      }
     >
+      {subpage ? subpage.content : (
+        <>
       {/* Bleibt beim Scrollen sichtbar — auch mit offener Tastatur. */}
       <div className="sticky -top-1 z-10 -mx-4 border-b border-sep bg-bg px-4 py-2" aria-live="polite">
         <div className="flex items-baseline justify-between gap-3">
           <span className="text-subhead text-label2">Puffer</span>
           <span className={`text-title2 font-bold tabular-nums ${totals.buffer < 0 ? 'text-negative' : 'text-label'}`}>
-            {signedMoney(totals.buffer)}
+            {invalid ? '–' : signedMoney(totals.buffer)}
           </span>
         </div>
         <div className="flex items-baseline justify-between gap-3">
           <span className="text-footnote text-label2">pro Tag ({daysInMonth(month)} Tage)</span>
-          <span className={`text-subhead tabular-nums ${daily < 0 ? 'text-negative' : 'text-label2'}`}>{signedMoney(daily)}</span>
+          <span className={`text-subhead tabular-nums ${daily < 0 ? 'text-negative' : 'text-label2'}`}>{invalid ? '–' : signedMoney(daily)}</span>
         </div>
         {problem && <p role="alert" className="mt-1 text-footnote text-negative">{problem}</p>}
       </div>
@@ -204,7 +210,7 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
           <p className="px-4 text-footnote text-label2">
             {start.source === 'templates'
               ? 'Vorausgefüllt aus deinen Einnahmen, Fixkosten und Kategorien. Alles lässt sich anpassen.'
-              : `Vorgeschlagen aus ${monthName(start.source === 'saved' ? shiftMonth(month, -1) : start.source)}. Passt alles, genügt „Sichern“.`}
+              : `Vorgeschlagen aus ${monthName(start.source)}. Passt alles, genügt „Sichern“.`}
           </p>
         )}
 
@@ -254,6 +260,8 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
           </Group>
         </section>
       </div>
+        </>
+      )}
     </Sheet>
   )
 }

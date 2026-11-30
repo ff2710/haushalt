@@ -3,7 +3,7 @@
 import { toDraft } from '../../lib/plan'
 import { parseEuroInput } from '../../lib/amount'
 import { formatAmountInput } from '../../lib/format'
-import type { PfPlanItemDraft, PfPlanItemKind } from '../../types'
+import type { PfCategory, PfPlanItemDraft, PfPlanItemKind } from '../../types'
 
 /** Ein Posten im Editor: der Betrag bleibt bis zum Speichern Text. */
 export type EditItem = Omit<PfPlanItemDraft, 'amount' | 'pot_amount'> & {
@@ -41,3 +41,35 @@ export const newItem = (kind: PfPlanItemKind, position: number, extra: Partial<E
   })),
   ...extra,
 })
+
+/** Gerade erst angelegt und leer geblieben — so etwas entsteht gar nicht erst.
+ *  Was schon im Plan stand oder Vorhaben traegt, verschwindet nie nebenbei. */
+export const isAbandoned = (item: EditItem, items: EditItem[], startIds: ReadonlySet<string>) =>
+  !startIds.has(item.id) && !item.name.trim() && !item.amountText.trim() &&
+  !items.some((i) => i.parent_id === item.id)
+
+const key = (name: string) => name.trim().toLowerCase()
+
+/** Die Kategorie, deren Buchungen gegen diesen Bereich zaehlen: die gewaehlte,
+ *  sonst eine gleichnamige Ausgaben-Hauptkategorie. null = wird neu angelegt. */
+export const areaCategory = (area: EditItem, categories: PfCategory[]) =>
+  area.category_id ??
+  categories.find((c) => c.type === 'expense' && !c.parent_id && key(c.name) === key(area.name))?.id ??
+  null
+
+/** Zwei Bereiche duerfen nie dieselben Buchungen zaehlen. */
+export function areaConflict(items: EditItem[], categories: PfCategory[]): string | null {
+  const names = new Set<string>()
+  const counted = new Map<string, string>()
+  for (const area of items.filter((i) => i.kind === 'area')) {
+    if (names.has(key(area.name))) return 'Zwei Lebensbereiche heißen gleich.'
+    names.add(key(area.name))
+    const category = areaCategory(area, categories)
+    if (!category) continue
+    const other = counted.get(category)
+    if (other !== undefined)
+      return `„${other}“ und „${area.name.trim()}“ zählen dieselbe Kategorie.`
+    counted.set(category, area.name.trim())
+  }
+  return null
+}
