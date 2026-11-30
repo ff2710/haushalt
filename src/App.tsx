@@ -12,7 +12,7 @@ import OfflineBanner from './components/ui/OfflineBanner'
 import ShoppingList from './components/ShoppingList/ShoppingList'
 import Finance from './components/Finance/Finance'
 import Settings from './components/Settings/Settings'
-import PersonalStart from './components/Personal/PersonalStart'
+import PlanHome from './components/Plan/PlanHome'
 import PersonalMore, { type MorePage } from './components/Personal/PersonalMore'
 import { SheetHost } from './components/ui/Sheet'
 import { SettingsAccess } from './lib/settingsAccess'
@@ -72,7 +72,7 @@ function Shell() {
   const pages: Record<Tab, ReactNode> = {
     shopping: <ShoppingList />,
     split: <Finance />,
-    finance: <PersonalStart />,
+    finance: <PlanHome />,
     more: <PersonalMore page={morePage} onNavigate={setMorePage} />,
   }
 
