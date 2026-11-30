@@ -11,7 +11,7 @@ Ehemals reine „Haushalts-App", jetzt der **Bau-Stamm für die ultimative pers�
 
 Der alte Finanztracker (`dev-workspace/finanztracker/`) ist reine **Logik-Quelle** zum Portieren, wird nicht weitergebaut.
 
-**Stand (2026-08-02):** Phasen 0–3 sind gebaut und live, die Backup-Funktion ebenfalls. Persönlich hat die Tabs Übersicht, Analyse, Umsätze, Planung (Ziele · Kaskade · Töpfe · Schulden · Fixkosten · Kategorien), Konten. Als Nächstes Phase 4. Details je Phase: `docs/all-in-one-plan.md` §4.
+**Stand (2026-08-02):** Phasen 0–3 sind gebaut und live, die Backup-Funktion ebenfalls. Eine Tab-Leiste: Einkauf · Split · Finanzen · Mehr. „Finanzen“ ist der private Startbildschirm (heute die Übersicht), unter „Mehr“ liegen Umsätze, Analyse, Planung (Ziele · Kaskade · Töpfe · Schulden · Fixkosten · Kategorien) und Konten. Als Nächstes der Monatsplan als Kern von „Finanzen“ (Phase 4 liegt auf Eis). Leitprinzip: Übersichtlichkeit der zentralen Optionen vor Funktionsumfang. Details je Phase: `docs/all-in-one-plan.md` §4.
 
 ## Stack & Start
 
@@ -34,6 +34,11 @@ Der alte Finanztracker (`dev-workspace/finanztracker/`) ist reine **Logik-Quelle
 - Neue realtime-relevante Tabellen zur Publication + `replica identity full` hinzufügen (Muster siehe `schema.sql`).
 - Datum ISO `YYYY-MM-DD`, Monat `YYYY-MM`.
 - **Eine Aggregationskette, keine zweite Rechenstelle:** Buchung → Unterkategorie → Hauptkategorie → Topf (`pf_categories.planning_bucket`). Wer eine Topf-Summe braucht, holt sie aus `src/lib/buckets.ts`; Ist-Ansicht und Planung dürfen nicht getrennt rechnen, sonst driften die Zahlen auseinander.
+- **UI-Bausteine statt Eigenbau:** `ui/Sheet` (Abbrechen links, bestätigende Aktion rechts, schließt erst nach Erfolg; Inhalt über `SheetHost`), `ui/Page`, `ui/List` (`Group`, `Row`, `SwipeRow`), `ui/Fields`, `ui/Segmented`, `ui/Menu`, `ui/ActionSheet`, `ui/EmptyState`. `ui/BottomSheet` ist nur noch für die älteren Persönlich-Formulare.
+- **Farben und Schriftgrößen** nur über die Tokens (`tailwind.config.ts`, Werte für Hell/Dunkel in `index.css`). Keine festen Pixelgrößen.
+- **Rückgängig** läuft app-weit über `lib/pending.ts`, nie über Timer in Ansichten. Schreibfunktionen der Contexts melden Erfolg zurück.
+- **Handeingaben von Geld** immer über `parseEuroInput` bzw. `ui/Fields` → `AmountRow`. `parseAmount` ist nur für den CSV-Import.
+- **Summen nur aus vollständigen Daten:** Laden über `lib/fetchAll.ts`; bei `txError`/`loadError` keine Summe zeigen.
 - **Neues anlegen:** überall der kleine graue Plus-Button (`ui/AddButton.tsx`), nie eine gestrichelte Ghost-Karte. Anlege-Dialoge sind kontextbestimmt — „+ Ausgaben-Kategorie" legt genau das an und fragt Typ/Elternteil nicht noch einmal ab.
 
 ## Nicht verhandelbar (bei Geld)

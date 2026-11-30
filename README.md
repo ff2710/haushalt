@@ -17,14 +17,15 @@ Bauplan der weiteren Phasen: [`docs/all-in-one-plan.md`](docs/all-in-one-plan.md
 
 **Einkaufsliste**
 - Artikel mit Menge, Einheit, Laden und Kategorie erfassen
-- Drei Ansichten: Alle / Nach Laden / Nach Kategorie
+- Gruppieren nach Laden oder Kategorie; die Darstellung bleibt je Gerät gemerkt
+- Antippen bearbeitet, Wischen löscht, mit Rückgängig
 - Sortierung: Manuell per Drag-and-Drop, nach Datum oder Name
 - Artikel abhaken und löschen
 
 **Split** (gemeinsame Ausgaben)
 - Ausgaben erfassen (Betrag, Beschreibung, Datum, wer bezahlt, wer profitiert)
 - Live-Saldo: wer schuldet wem wie viel
-- Zahlungsausgleich vermerken + vollständiger Verlauf
+- „Ausgleichen“ mit vorausgefülltem Betrag und Richtung, Verlauf nach Monaten
 
 ### Persönlich
 
