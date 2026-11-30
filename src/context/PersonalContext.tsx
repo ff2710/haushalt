@@ -14,6 +14,7 @@ import { useAuth } from './AuthContext'
 import { REALTIME_CHANNEL_PERSONAL, TABLE } from '../constants'
 import { todayISO } from '../lib/utils'
 import { writeTracker } from '../lib/writeTracker'
+import { usePending } from '../lib/usePending'
 import * as personalService from '../services/personalService'
 import type {
   ImportRow,
@@ -156,6 +157,32 @@ function upsert<T extends { id: string }>(arr: T[], row: T): T[] {
 
 function removeById<T extends { id: string }>(arr: T[], id: string): T[] {
   return arr.filter((x) => x.id !== id)
+}
+
+/** Nimmt die Zeile sofort aus der Liste und holt sie zurueck, wenn das
+ *  Loeschen scheitert — sonst blitzt sie nach dem Rueckgaengig-Fenster auf. */
+async function removeRow<T extends { id: string }>(
+  set: (update: (rows: T[]) => T[]) => void,
+  id: string,
+  run: () => PromiseLike<{ error: unknown }>,
+  message: string,
+  sort?: (a: T, b: T) => number,
+): Promise<boolean> {
+  let removed: T | undefined
+  set((rows) => {
+    removed = rows.find((r) => r.id === id) ?? removed
+    return removeById(rows, id)
+  })
+  const { error } = await run()
+  if (error) {
+    dbErr(message)
+    set((rows) => {
+      if (!removed) return rows
+      const next = upsert(rows, removed)
+      return sort ? next.sort(sort) : next
+    })
+  }
+  return !error
 }
 
 const byPosition = (a: { position: number }, b: { position: number }) =>
@@ -542,15 +569,11 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     return !error
   }, [])
 
-  const deleteTransaction = useCallback(async (id: string) => {
-    const { error } = await personalService.deleteTransaction(id)
-    if (error) {
-      dbErr('Umsatz konnte nicht gelöscht werden.')
-      return false
-    }
-    setTransactions((a) => removeById(a, id))
-    return !error
-  }, [])
+  const deleteTransaction = useCallback(
+    (id: string) =>
+      removeRow(setTransactions, id, () => personalService.deleteTransaction(id), 'Buchung konnte nicht gelöscht werden.', byDateDesc),
+    [],
+  )
 
   /**
    * Import: legt zuerst den Batch an, dann die Zeilen. Schlaegt das Anlegen der
@@ -638,12 +661,11 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     return !error
   }, [])
 
-  const deleteFixedCost = useCallback(async (id: string) => {
-    const { error } = await personalService.deleteFixedCost(id)
-    if (error) dbErr('Fixkosten konnten nicht gelöscht werden.')
-    else setFixedCosts((a) => removeById(a, id))
-    return !error
-  }, [])
+  const deleteFixedCost = useCallback(
+    (id: string) =>
+      removeRow(setFixedCosts, id, () => personalService.deleteFixedCost(id), 'Fixkosten konnten nicht gelöscht werden.', byName),
+    [],
+  )
 
   const addIncome = useCallback(async (data: PfRecurringIncomeInput) => {
     const { data: row, error } = await personalService.addRecurringIncome(data)
@@ -659,12 +681,11 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     return !error
   }, [])
 
-  const deleteIncome = useCallback(async (id: string) => {
-    const { error } = await personalService.deleteRecurringIncome(id)
-    if (error) dbErr('Einnahme konnte nicht gelöscht werden.')
-    else setIncomes((a) => removeById(a, id))
-    return !error
-  }, [])
+  const deleteIncome = useCallback(
+    (id: string) =>
+      removeRow(setIncomes, id, () => personalService.deleteRecurringIncome(id), 'Einnahme konnte nicht gelöscht werden.', byName),
+    [],
+  )
 
   const addEstimate = useCallback(async (data: PfVariableEstimateInput) => {
     const { data: row, error } = await personalService.addVariableEstimate(data)
@@ -680,12 +701,11 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     return !error
   }, [])
 
-  const deleteEstimate = useCallback(async (id: string) => {
-    const { error } = await personalService.deleteVariableEstimate(id)
-    if (error) dbErr('Schätzposten konnte nicht gelöscht werden.')
-    else setEstimates((a) => removeById(a, id))
-    return !error
-  }, [])
+  const deleteEstimate = useCallback(
+    (id: string) =>
+      removeRow(setEstimates, id, () => personalService.deleteVariableEstimate(id), 'Schätzposten konnte nicht gelöscht werden.', undefined),
+    [],
+  )
 
   // ── Kaskade, Toepfe, Schulden ─────────────────────────────────────────────
 
@@ -701,12 +721,11 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     else setPots((a) => a.map((x) => (x.id === id ? { ...x, ...data } : x)).sort(byPriority))
     return !error
   }, [])
-  const deletePot = useCallback(async (id: string) => {
-    const { error } = await personalService.deletePot(id)
-    if (error) dbErr('Topf konnte nicht gelöscht werden.')
-    else setPots((a) => removeById(a, id))
-    return !error
-  }, [])
+  const deletePot = useCallback(
+    (id: string) =>
+      removeRow(setPots, id, () => personalService.deletePot(id), 'Spartopf konnte nicht gelöscht werden.', byPriority),
+    [],
+  )
 
   const addDebt = useCallback(async (data: PfDebtInput) => {
     const { data: row, error } = await personalService.addDebt(data)
@@ -727,12 +746,11 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     else setDebts((a) => a.map((x) => (x.id === id ? { ...x, ...data } : x)).sort(byPriority))
     return !error
   }, [])
-  const deleteDebt = useCallback(async (id: string) => {
-    const { error } = await personalService.deleteDebt(id)
-    if (error) dbErr('Schuld konnte nicht gelöscht werden.')
-    else setDebts((a) => removeById(a, id))
-    return !error
-  }, [])
+  const deleteDebt = useCallback(
+    (id: string) =>
+      removeRow(setDebts, id, () => personalService.deleteDebt(id), 'Schuld konnte nicht gelöscht werden.', byPriority),
+    [],
+  )
 
   const addStep = useCallback(async (data: PfAllocationStepInput) => {
     const { data: row, error } = await personalService.addAllocationStep(data)
@@ -746,16 +764,32 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     else setSteps((a) => a.map((x) => (x.id === id ? { ...x, ...data } : x)).sort(byPosition))
     return !error
   }, [])
-  const deleteStep = useCallback(async (id: string) => {
-    const { error } = await personalService.deleteAllocationStep(id)
-    if (error) dbErr('Stufe konnte nicht gelöscht werden.')
-    else setSteps((a) => removeById(a, id))
-    return !error
-  }, [])
+  const deleteStep = useCallback(
+    (id: string) =>
+      removeRow(setSteps, id, () => personalService.deleteAllocationStep(id), 'Stufe konnte nicht gelöscht werden.', byPosition),
+    [],
+  )
+
+  // Was gerade auf "Rueckgaengig" wartet, ist ueberall schon weg — Listen und
+  // Summen zeigen so immer denselben Stand.
+  const { hidden } = usePending()
+  const visible = useMemo(() => {
+    const keep = <T extends { id: string }>(rows: T[]) =>
+      hidden.size === 0 ? rows : rows.filter((r) => !hidden.has(r.id))
+    return {
+      transactions: keep(transactions),
+      fixedCosts: keep(fixedCosts),
+      incomes: keep(incomes),
+      estimates: keep(estimates),
+      pots: keep(pots),
+      debts: keep(debts),
+      allocationSteps: keep(allocationSteps),
+    }
+  }, [hidden, transactions, fixedCosts, incomes, estimates, pots, debts, allocationSteps])
 
   const monthTransactions = useMemo(
-    () => transactions.filter((t) => t.date.startsWith(currentMonth())),
-    [transactions],
+    () => visible.transactions.filter((t) => t.date.startsWith(currentMonth())),
+    [visible.transactions],
   )
 
   const reload = useCallback(() => loadAll(true), [loadAll])
@@ -767,15 +801,15 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     accounts,
     cashLocations,
     categories,
-    transactions,
+    transactions: visible.transactions,
     monthTransactions,
     batches,
-    fixedCosts,
-    incomes,
-    estimates,
-    pots,
-    debts,
-    allocationSteps,
+    fixedCosts: visible.fixedCosts,
+    incomes: visible.incomes,
+    estimates: visible.estimates,
+    pots: visible.pots,
+    debts: visible.debts,
+    allocationSteps: visible.allocationSteps,
     addAccount,
     updateAccount,
     deleteAccount,

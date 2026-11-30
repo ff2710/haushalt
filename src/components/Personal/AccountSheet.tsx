@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import BottomSheet from '../ui/BottomSheet'
-import { TrashIcon, MinusCircleIcon } from '../ui/Icon'
+import { useMemo, useState } from 'react'
+import Sheet, { SheetHost, useDirty } from '../ui/Sheet'
+import ActionSheet from '../ui/ActionSheet'
+import { Group } from '../ui/List'
+import { AmountRow, DeleteRow, SelectRow, TextRow, ToggleRow } from '../ui/Fields'
 import AddButton from '../ui/AddButton'
+import { MinusCircleIcon } from '../ui/Icon'
 import { usePersonal } from '../../context/PersonalContext'
 import { parseEuroInput, isBadEuroInput } from '../../lib/amount'
+import { formatAmountInput, plural } from '../../lib/format'
 import { formatMoney } from '../../lib/utils'
 import type { PfAccount, PfAccountType } from '../../types'
 
@@ -32,50 +36,36 @@ interface Props {
 }
 
 export default function AccountSheet({ open, onClose, account }: Props) {
+  return (
+    <SheetHost open={open}>
+      <Form account={account} onClose={onClose} />
+    </SheetHost>
+  )
+}
+
+function Form({ account, onClose }: Omit<Props, 'open'>) {
   const {
-    accounts,
-    cashLocations,
-    addAccount,
-    updateAccount,
-    deleteAccount,
-    addCashLocation,
-    updateCashLocation,
-    deleteCashLocation,
+    accounts, cashLocations, transactions, pots, txError,
+    addAccount, updateAccount, deleteAccount,
+    addCashLocation, updateCashLocation, deleteCashLocation,
   } = usePersonal()
 
-  const [name, setName]       = useState('')
-  const [type, setType]       = useState<PfAccountType>('giro')
-  const [isHub, setIsHub]     = useState(false)
-  const [isShared, setIsShared] = useState(false)
-  const [cashRaw, setCashRaw] = useState('')
-  const [locations, setLocations] = useState<LocationDraft[]>([])
-  const [busy, setBusy]       = useState(false)
-
-  const savedLocations = useMemo(
-    () => (account ? cashLocations.filter((l) => l.account_id === account.id) : []),
-    [cashLocations, account],
+  // Ausgangsstand beim Oeffnen: ein Nachladen im Hintergrund setzt nichts zurueck.
+  const [savedLocations] = useState(() =>
+    account ? cashLocations.filter((l) => l.account_id === account.id) : [],
   )
-
-  // Beim Öffnen auf den zu bearbeitenden Eintrag (oder leer) zurücksetzen.
-  useEffect(() => {
-    if (!open) return
-    setName(account?.name ?? '')
-    setType(account?.type ?? 'giro')
-    setIsHub(account?.is_hub ?? false)
-    setIsShared(account?.is_shared_ref ?? false)
-    setCashRaw(
-      account?.stated_balance != null ? String(account.stated_balance).replace('.', ',') : '',
-    )
-    setLocations(
-      savedLocations.map((l) => ({
-        id: l.id,
-        name: l.name,
-        amount: String(l.amount).replace('.', ','),
-      })),
-    )
-    setBusy(false)
-    // Nur beim Oeffnen (siehe TransactionSheet).
-  }, [open, account?.id])
+  const [name, setName] = useState(account?.name ?? '')
+  const [type, setType] = useState<PfAccountType>(account?.type ?? 'giro')
+  const [isHub, setIsHub] = useState(account?.is_hub ?? false)
+  const [isShared, setIsShared] = useState(account?.is_shared_ref ?? false)
+  const [cashRaw, setCashRaw] = useState(() => formatAmountInput(account?.stated_balance))
+  const [locations, setLocations] = useState<LocationDraft[]>(() =>
+    savedLocations.map((l) => ({ id: l.id, name: l.name, amount: formatAmountInput(l.amount) })),
+  )
+  const [askDelete, setAskDelete] = useState(false)
+  const dirty = useDirty([
+    name, type, isHub, isShared, cashRaw, locations.map((l) => [l.name, l.amount]),
+  ])
 
   const isCash = type === 'bar'
   /** Genau ein Bargeld-Konto je Person (per Teil-Unique-Index gesichert).
@@ -97,12 +87,8 @@ export default function AccountSheet({ open, onClose, account }: Props) {
    *  weg, während beim nächsten Laden ein leeres neues entsteht. */
   const isLastCash = !!account && account.type === 'bar'
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
+  const save = async () => {
     const trimmed = name.trim()
-    if (!trimmed || busy || cashInvalid) return
-    setBusy(true)
-
     // Sind Orte im Spiel, gilt deren Summe — stated_balance ruht dann.
     const stated = isCash && locations.length === 0 ? num(cashRaw) : null
 
@@ -136,262 +122,150 @@ export default function AccountSheet({ open, onClose, account }: Props) {
       return allSaved
     }
 
-    let ok = true
-
-    if (account) {
-      ok = await updateAccount(account.id, {
-        name: trimmed,
-        type,
-        is_hub: isHub,
-        is_shared_ref: isShared,
-        stated_balance: stated,
-        position: account.position,
-      })
-      if (ok) ok = await syncLocations(account.id)
-    } else {
-      const created = await addAccount({
-        name: trimmed,
-        type,
-        is_hub: isHub,
-        is_shared_ref: isShared,
-        stated_balance: stated,
-        position: accounts.length,
-      })
-      // Ohne angelegtes Konto gibt es keine account_id fuer die Orte — dann
-      // bleibt das Sheet offen, damit die Eingaben nicht verfallen.
-      if (!created) {
-        setBusy(false)
-        return
-      }
-      // Das Konto steht jetzt. Fehlt ein Ort, schliesst das Sheet trotzdem:
-      // ein zweites Speichern legte sonst ein zweites Konto an. Der Hinweis
-      // sagt, was fehlt.
-      if (locations.length > 0) await syncLocations(created.id)
+    const data = {
+      name: trimmed,
+      type,
+      is_hub: isHub,
+      is_shared_ref: isShared,
+      stated_balance: stated,
+      position: account?.position ?? accounts.length,
     }
-    setBusy(false)
-    if (ok) onClose()
+    if (account) {
+      return (await updateAccount(account.id, data)) && (await syncLocations(account.id))
+    }
+    const created = await addAccount(data)
+    // Ohne angelegtes Konto gibt es keine account_id fuer die Orte — dann
+    // bleibt das Sheet offen, damit die Eingaben nicht verfallen.
+    if (!created) return false
+    // Das Konto steht jetzt. Fehlt ein Ort, schliesst das Sheet trotzdem: ein
+    // zweites Speichern legte sonst ein zweites Konto an.
+    if (locations.length > 0) await syncLocations(created.id)
+    return true
   }
 
-  const remove = async () => {
-    if (!account || busy || isLastCash) return
-    setBusy(true)
-    const ok = await deleteAccount(account.id)
-    setBusy(false)
-    if (ok) onClose()
-  }
+  // Was beim Loeschen passiert, konkret.
+  const consequences = useMemo(() => {
+    if (!account) return ''
+    const booked = transactions.filter((t) => t.account_id === account.id).length
+    const filled = pots.filter((p) => p.account_id === account.id).length
+    const parts = [
+      txError
+        ? 'Buchungen auf diesem Konto bleiben erhalten, verlieren aber das Konto.'
+        : booked > 0
+          ? `${plural(booked, 'Buchung bleibt erhalten, verliert', 'Buchungen bleiben erhalten, verlieren')} aber das Konto.`
+          : 'Auf diesem Konto ist nichts gebucht.',
+      filled > 0 ? `${plural(filled, 'Spartopf verliert', 'Spartöpfe verlieren')} die Zuordnung.` : '',
+      savedLocations.length > 0 ? `${plural(savedLocations.length, 'Bargeld-Ort wird', 'Bargeld-Orte werden')} gelöscht.` : '',
+    ]
+    return parts.filter(Boolean).join(' ')
+  }, [account, transactions, pots, txError, savedLocations])
 
-  const field =
-    'w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint'
+  const setLocation = (index: number, patch: Partial<LocationDraft>) =>
+    setLocations((l) => l.map((x, j) => (j === index ? { ...x, ...patch } : x)))
+
+  const removeLocation = (index: number) => {
+    // Faellt der letzte Ort weg, uebernimmt das Einzelfeld die bisherige Summe.
+    // Sonst stuende dort nichts und Speichern setzte den Bestand still auf 0.
+    const rest = locations.filter((_, j) => j !== index)
+    if (rest.length === 0) setCashRaw(formatAmountInput(locationTotal))
+    setLocations(rest)
+  }
 
   return (
-    <BottomSheet open={open} onClose={onClose}>
-      <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
-          {account ? 'Konto bearbeiten' : 'Neues Konto'}
-        </h2>
+    <Sheet
+      title={account ? 'Konto' : 'Neues Konto'}
+      size="large"
+      onClose={onClose}
+      dirty={dirty}
+      confirm={{ label: 'Sichern', disabled: !name.trim() || cashInvalid, onConfirm: save }}
+    >
+      <div className="space-y-6 pt-2">
+        <Group footer={isLastCash ? 'Das Bargeld-Konto bleibt immer eines.' : undefined}>
+          <TextRow label="Name" autoFocus={!account} value={name} onChange={setName} />
+          <SelectRow label="Art" value={type} disabled={isLastCash} onChange={(v) => setType(v as PfAccountType)}>
+            {ACCOUNT_TYPES.map((t) => (
+              <option key={t.id} value={t.id} disabled={t.id === 'bar' && cashExists}>{t.label}</option>
+            ))}
+          </SelectRow>
+        </Group>
 
-        <label className="mt-4 block text-footnote font-medium text-label2">Name</label>
-        <input aria-label="Name"
-          autoFocus={!account}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="z. B. DKB Giro"
-          className={'mt-1.5 ' + field}
-        />
-
-        <label className="mt-4 block text-footnote font-medium text-label2">Art</label>
-        <div className="mt-1.5 flex flex-wrap gap-2">
-          {ACCOUNT_TYPES.map((t) => {
-            // Das Bargeld-Konto bleibt eines; ein zweites gibt es nicht.
-            const locked = t.id === 'bar' ? cashExists : isLastCash
-            return (
-              <button
-                key={t.id}
-                type="button"
-                disabled={locked}
-                onClick={() => setType(t.id)}
-                className={
-                  'hit rounded-xl px-3 py-2 text-footnote font-medium transition-colors duration-150 ' +
-                  (type === t.id
-                    ? 'bg-tint text-on-tint'
-                    : locked
-                      ? 'bg-fill/10 text-label2'
-                      : 'bg-fill/10 text-label2')
-                }
-              >
-                {t.label}
-              </button>
-            )
-          })}
-        </div>
-
-        {/* ── Bargeld ───────────────────────────────────────────────────────
-            Ein Girokonto rechnet seinen Stand aus den Buchungen. Bargeld
-            zählt man nachschauend — hier also eine Zahl eintragen, fertig.
-            Die Aufteilung auf Orte ist bewusst nur ein Zusatz und steht
-            niemandem im Weg, der einfach nur den Betrag eintragen will. */}
+        {/* Bargeld zaehlt man: eine Zahl eintragen, fertig. Die Aufteilung auf
+            Orte ist nur ein Zusatz. */}
         {isCash && (
           <>
-            {locations.length === 0 ? (
-              <>
-                <label className="mt-4 block text-footnote font-medium text-label2">
-                  Wie viel hast du gerade?
-                </label>
-                <input aria-label="Wie viel hast du gerade?"
-                  inputMode="decimal"
-                  value={cashRaw}
-                  onChange={(e) => setCashRaw(e.target.value)}
-                  placeholder="0,00"
-                  className={'mt-1.5 ' + field}
+            {locations.length === 0 && (
+              <Group footer="Selbst gezählt. Buchungen auf dieses Konto ändern den Stand nicht.">
+                <AmountRow label="Gerade da" allowZero value={cashRaw} onChange={setCashRaw} />
+              </Group>
+            )}
+            <Group
+              header={locations.length > 0 ? `Orte · zusammen ${cashInvalid ? '–' : formatMoney(locationTotal)}` : 'Orte (optional)'}
+              action={
+                <AddButton
+                  label="Ort hinzufügen"
+                  onClick={() => setLocations((l) => [...l, { name: '', amount: l.length === 0 ? cashRaw : '' }])}
                 />
-                <p className="mt-1.5 text-caption leading-snug text-label2">
-                  Selbst gezählt — Buchungen auf dieses Konto verändern den Stand nicht.
-                </p>
-              </>
-            ) : (
-              <div className="mt-4 flex items-baseline justify-between">
-                <span className="text-footnote font-medium text-label2">Bestand</span>
-                <span className="text-body font-semibold tabular-nums text-label">
-                  {formatMoney(locationTotal)}
-                </span>
-              </div>
-            )}
-
-            <div className="mt-4 flex items-center justify-between gap-3">
-              <span className="text-footnote font-medium text-label2">
-                Orte <span className="text-label2">(optional)</span>
-              </span>
-              <AddButton
-                subtle
-                label="Ort hinzufügen"
-                onClick={() =>
-                  setLocations((l) => [
-                    ...l,
-                    { name: '', amount: l.length === 0 ? cashRaw : '' },
-                  ])
-                }
-              />
-            </div>
-
-            {locations.length === 0 ? (
-              <p className="mt-1 text-caption leading-snug text-label2">
-                Nur falls du getrennt führen willst, was wo liegt — Geldbeutel, Schublade,
-                Urlaubskasse. Dann ist der Bestand deren Summe.
-              </p>
-            ) : (
-              <ul className="mt-2 space-y-2">
-                {locations.map((loc, i) => (
-                  <li key={loc.id ?? `neu-${i}`} className="flex items-center gap-2">
-                    <input
-                      value={loc.name}
-                      onChange={(e) =>
-                        setLocations((l) =>
-                          l.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)),
-                        )
-                      }
-                      placeholder={`Ort ${i + 1}`}
-                      className="min-w-0 flex-1 rounded-2xl bg-fill/10 px-3.5 py-2.5 text-subhead text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint"
-                    />
-                    <input
-                      inputMode="decimal"
-                      value={loc.amount}
-                      onChange={(e) =>
-                        setLocations((l) =>
-                          l.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)),
-                        )
-                      }
-                      placeholder="0,00"
-                      className="w-24 shrink-0 rounded-2xl bg-fill/10 px-3 py-2.5 text-right text-subhead tabular-nums text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint"
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Ort ${i + 1} entfernen`}
-                      onClick={() => {
-                        // Faellt der letzte Ort weg, uebernimmt das Einzelfeld
-                        // die bisherige Summe. Sonst stuende dort nichts und
-                        // Speichern setzte den Bestand still auf 0.
-                        const rest = locations.filter((_, j) => j !== i)
-                        if (rest.length === 0) {
-                          setCashRaw(
-                            String(locationTotal.toFixed(2)).replace('.', ','),
-                          )
-                        }
-                        setLocations(rest)
-                      }}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-label2 transition-colors duration-150 active:bg-fill/15"
-                    >
-                      <MinusCircleIcon size={18} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+              }
+              footer={cashInvalid && locations.length > 0 ? 'Bitte Beträge eindeutig eingeben, z. B. 1.234,50' : undefined}
+            >
+              {locations.map((loc, i) => (
+                <div key={loc.id ?? `neu-${i}`} className="flex min-h-[2.75rem] items-center gap-2 pl-4 pr-1">
+                  <input
+                    aria-label={`Name von Ort ${i + 1}`}
+                    value={loc.name}
+                    onChange={(e) => setLocation(i, { name: e.target.value })}
+                    placeholder={`Ort ${i + 1}`}
+                    className="min-w-0 flex-1 bg-transparent py-2.5 text-body text-label placeholder:text-label2/70 focus:outline-none"
+                  />
+                  <input
+                    aria-label={`Betrag ${loc.name || `Ort ${i + 1}`}`}
+                    aria-invalid={isBadEuroInput(loc.amount, { allowZero: true })}
+                    inputMode="decimal"
+                    value={loc.amount}
+                    onChange={(e) => setLocation(i, { amount: e.target.value })}
+                    placeholder="0,00"
+                    className="w-24 flex-none bg-transparent py-2.5 text-right text-body tabular-nums text-label placeholder:text-label2/70 focus:outline-none aria-[invalid=true]:text-negative"
+                  />
+                  <span aria-hidden className="text-footnote text-label2">€</span>
+                  <button
+                    type="button"
+                    aria-label={`Ort ${i + 1} entfernen`}
+                    onClick={() => removeLocation(i)}
+                    className="hit flex h-9 w-9 flex-none items-center justify-center text-negative"
+                  >
+                    <MinusCircleIcon size={18} />
+                  </button>
+                </div>
+              ))}
+            </Group>
           </>
         )}
 
-        {cashInvalid && (
-          <p role="alert" className="mt-1.5 text-caption text-negative">
-            Bitte Beträge eindeutig eingeben, z. B. 1.234,50
-          </p>
-        )}
-
-        <div className="mt-4 space-y-2">
-          <label className="flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
-            <input
-              type="checkbox"
-              checked={isHub}
-              onChange={(e) => setIsHub(e.target.checked)}
-              className="h-4 w-4 accent-tint"
-            />
-            <span className="text-subhead text-label">
-              Hauptkonto (Hub)
-              <span className="block text-caption text-label2">
-                Zentrales Verrechnungskonto — nur eines möglich
-              </span>
-            </span>
-          </label>
-
-          <label className="flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
-            <input
-              type="checkbox"
-              checked={isShared}
-              onChange={(e) => setIsShared(e.target.checked)}
-              className="h-4 w-4 accent-tint"
-            />
-            <span className="text-subhead text-label">
-              Gemeinschaftskonto
-              <span className="block text-caption text-label2">
-                Nur als Bezug — die gemeinsamen Daten bleiben im Gemeinsam-Bereich
-              </span>
-            </span>
-          </label>
-        </div>
-
-        <button
-          type="submit"
-          disabled={!name.trim() || busy || cashInvalid}
-          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
-        >
-          {account ? 'Speichern' : 'Konto anlegen'}
-        </button>
+        <Group>
+          <ToggleRow label="Hauptkonto" hint="Dein Alltagskonto, nur eines möglich" checked={isHub} onChange={setIsHub} />
+          <ToggleRow label="Gemeinschaftskonto" hint="Zählt nicht zu deinem Geld im Kontostand-Check" checked={isShared} onChange={setIsShared} />
+        </Group>
 
         {account && !isLastCash && (
-          <button
-            type="button"
-            onClick={remove}
-            disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-body font-medium text-negative transition-colors duration-150 active:bg-fill/15 disabled:opacity-40"
-          >
-            <TrashIcon size={16} />
-            Konto löschen
-          </button>
+          <Group>
+            <DeleteRow label="Konto löschen" onClick={() => setAskDelete(true)} />
+          </Group>
         )}
-        {isLastCash && (
-          <p className="mt-2 text-center text-caption leading-snug text-label2">
-            Dein einziges Bargeld-Konto bleibt erhalten — es soll immer eines geben.
-          </p>
-        )}
-      </form>
-    </BottomSheet>
+      </div>
+
+      <ActionSheet
+        open={askDelete}
+        title={`Konto „${account?.name}“ löschen?`}
+        message={consequences}
+        onClose={() => setAskDelete(false)}
+        actions={[{
+          label: 'Konto löschen',
+          destructive: true,
+          onSelect: () => {
+            if (account) void deleteAccount(account.id).then((ok) => { if (ok) onClose() })
+          },
+        }]}
+      />
+    </Sheet>
   )
 }

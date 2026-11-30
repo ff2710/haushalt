@@ -1,204 +1,100 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import BottomSheet from '../ui/BottomSheet'
-import { TrashIcon } from '../ui/Icon'
+import { useState } from 'react'
+import Sheet, { SheetHost, useDirty } from '../ui/Sheet'
+import { Group } from '../ui/List'
+import { AmountRow, DeleteRow, SelectRow, TextRow, ToggleRow } from '../ui/Fields'
 import { usePersonal } from '../../context/PersonalContext'
 import { parseEuroInput, isBadEuroInput } from '../../lib/amount'
+import { formatAmountInput } from '../../lib/format'
+import { deleteWithUndo } from '../../lib/deleteWithUndo'
 import type { PfPot } from '../../types'
 
 interface Props {
   open: boolean
   onClose: () => void
-  /** null = neuer Topf. */
+  /** null = neuer Spartopf. */
   pot: PfPot | null
 }
 
 export default function PotSheet({ open, onClose, pot }: Props) {
+  return (
+    <SheetHost open={open}>
+      <Form pot={pot} onClose={onClose} />
+    </SheetHost>
+  )
+}
+
+function Form({ pot, onClose }: Omit<Props, 'open'>) {
   const { pots, accounts, addPot, updatePot, deletePot } = usePersonal()
 
-  const [name, setName]       = useState('')
-  const [currentRaw, setCurrent] = useState('')
-  const [targetRaw, setTarget]   = useState('')
-  const [capRaw, setCap]         = useState('')
-  const [accountId, setAccount]  = useState<string | null>(null)
-  const [active, setActive]      = useState(true)
-  const [busy, setBusy]          = useState(false)
+  const [name, setName] = useState(pot?.name ?? '')
+  const [currentRaw, setCurrent] = useState(() => formatAmountInput(pot?.current_amount))
+  const [targetRaw, setTarget] = useState(() => formatAmountInput(pot?.target_amount))
+  const [capRaw, setCap] = useState(() => formatAmountInput(pot?.monthly_cap))
+  const [accountId, setAccount] = useState(pot?.account_id ?? '')
+  const [active, setActive] = useState(pot?.active ?? true)
+  const dirty = useDirty([name, currentRaw, targetRaw, capRaw, accountId, active])
 
-  useEffect(() => {
-    if (!open) return
-    setName(pot?.name ?? '')
-    setCurrent(pot ? String(pot.current_amount).replace('.', ',') : '')
-    setTarget(pot?.target_amount != null ? String(pot.target_amount).replace('.', ',') : '')
-    setCap(pot?.monthly_cap != null ? String(pot.monthly_cap).replace('.', ',') : '')
-    setAccount(pot?.account_id ?? null)
-    setActive(pot?.active ?? true)
-    setBusy(false)
-  }, [open, pot])
+  // Das Schema verlangt ein Ziel > 0, wenn eines gesetzt ist. Leer heisst beim
+  // Stand 0 — Unlesbares dagegen wird nie still zu 0.
+  const valid =
+    !!name.trim() &&
+    !isBadEuroInput(currentRaw, { allowZero: true }) &&
+    !isBadEuroInput(targetRaw) &&
+    !isBadEuroInput(capRaw)
 
-  const current = parseEuroInput(currentRaw, { allowZero: true })
-  const target = parseEuroInput(targetRaw)
-  const cap    = parseEuroInput(capRaw)
-
-  // Das Schema verlangt ein Ziel > 0, wenn eines gesetzt ist. Ein Ziel von 0
-  // waere sofort erreicht und der Fortschrittsbalken darueber sinnlos.
-  const currentInvalid = isBadEuroInput(currentRaw, { allowZero: true })
-  const targetInvalid = isBadEuroInput(targetRaw)
-  const capInvalid    = isBadEuroInput(capRaw)
-  // Leer heisst 0 — Unlesbares dagegen wird nie still zu 0.
-  const valid = !!name.trim() && !currentInvalid && !targetInvalid && !capInvalid
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!valid || busy) return
-    setBusy(true)
+  const save = () => {
     const payload = {
       name: name.trim(),
-      current_amount: current ?? 0,
-      target_amount: target,
-      monthly_cap: cap,
+      current_amount: parseEuroInput(currentRaw, { allowZero: true }) ?? 0,
+      target_amount: parseEuroInput(targetRaw),
+      monthly_cap: parseEuroInput(capRaw),
       priority: pot?.priority ?? pots.length,
-      account_id: accountId,
+      account_id: accountId || null,
       active,
     }
-    const ok = pot ? await updatePot(pot.id, payload) : await addPot(payload)
-    setBusy(false)
-    // Bei einem Fehler bleibt das Sheet mit allen Eingaben offen.
-    if (ok) onClose()
+    return pot ? updatePot(pot.id, payload) : addPot(payload)
   }
 
-  const remove = async () => {
-    if (!pot || busy) return
-    setBusy(true)
-    const ok = await deletePot(pot.id)
-    setBusy(false)
-    if (ok) onClose()
+  const remove = () => {
+    if (!pot) return
+    deleteWithUndo(pot.id, `Spartopf „${pot.name}“ gelöscht`, () => deletePot(pot.id))
+    onClose()
   }
-
-  const field =
-    'mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint'
-  const chip = (on: boolean) =>
-    'hit rounded-xl px-3 py-2 text-footnote font-medium transition-colors duration-150 ' +
-    (on ? 'bg-tint text-on-tint' : 'bg-fill/10 text-label2')
 
   return (
-    <BottomSheet open={open} onClose={onClose}>
-      <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
-          {pot ? 'Topf bearbeiten' : 'Neuer Topf'}
-        </h2>
-
-        <label className="mt-4 block text-footnote font-medium text-label2">Name</label>
-        <input aria-label="Name"
-          autoFocus={!pot}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="z. B. Notgroschen"
-          className={field}
-        />
-
-        <label className="mt-4 block text-footnote font-medium text-label2">
-          Wie viel liegt drin?
-        </label>
-        <input aria-label="Wie viel liegt drin?"
-          inputMode="decimal"
-          value={currentRaw}
-          onChange={(e) => setCurrent(e.target.value)}
-          placeholder="0,00"
-          className={field}
-        />
-        {currentInvalid && (
-          <p role="alert" className="mt-1.5 text-caption text-negative">Bitte eindeutig eingeben, z. B. 1.234,50</p>
-        )}
-
-        <label className="mt-4 block text-footnote font-medium text-label2">
-          Ziel <span className="text-label2">(leer = ohne Ziel)</span>
-        </label>
-        <input aria-label="Ziel"
-          inputMode="decimal"
-          value={targetRaw}
-          onChange={(e) => setTarget(e.target.value)}
-          placeholder="z. B. 5.000"
-          className={field}
-        />
-        {targetInvalid && (
-          <p className="mt-1.5 text-caption text-negative">
-            Ein Ziel über 0 eintragen — oder das Feld leer lassen.
-          </p>
-        )}
-
-        <label className="mt-4 block text-footnote font-medium text-label2">
-          Höchstens je Monat <span className="text-label2">(optional)</span>
-        </label>
-        <input aria-label="Höchstens je Monat"
-          inputMode="decimal"
-          value={capRaw}
-          onChange={(e) => setCap(e.target.value)}
-          placeholder="kein Deckel"
-          className={field}
-        />
-        {capInvalid && (
-          <p className="mt-1.5 text-caption text-negative">
-            Einen Deckel über 0 eintragen — oder das Feld leer lassen.
-          </p>
-        )}
-
+    <Sheet
+      title={pot ? 'Spartopf' : 'Neuer Spartopf'}
+      size="large"
+      onClose={onClose}
+      dirty={dirty}
+      confirm={{ label: 'Sichern', disabled: !valid, onConfirm: save }}
+    >
+      <div className="space-y-6 pt-2">
+        <Group>
+          <TextRow label="Name" autoFocus={!pot} value={name} onChange={setName} />
+          <AmountRow label="Stand" allowZero value={currentRaw} onChange={setCurrent} />
+        </Group>
+        <Group footer="Beides ist freiwillig. Ohne Ziel nimmt der Topf auf, was übrig bleibt.">
+          <AmountRow label="Ziel" placeholder="ohne" value={targetRaw} onChange={setTarget} />
+          <AmountRow label="Höchstens je Monat" placeholder="ohne" value={capRaw} onChange={setCap} />
+        </Group>
         {accounts.length > 0 && (
-          <>
-            <label className="mt-4 block text-footnote font-medium text-label2">
-              Liegt auf <span className="text-label2">(optional)</span>
-            </label>
-            <div className="mt-1.5 flex flex-wrap gap-2">
-              <button type="button" onClick={() => setAccount(null)} aria-pressed={accountId === null} className={chip(accountId === null)}>
-                Ohne Konto
-              </button>
-              {accounts.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => setAccount(a.id)}
-                  aria-pressed={accountId === a.id} className={chip(accountId === a.id)}
-                >
-                  {a.name}
-                </button>
-              ))}
-            </div>
-          </>
+          <Group>
+            <SelectRow label="Liegt auf" value={accountId} onChange={setAccount}>
+              <option value="">Ohne Konto</option>
+              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </SelectRow>
+          </Group>
         )}
-
-        <label className="mt-4 flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
-          <input
-            type="checkbox"
-            checked={active}
-            onChange={(e) => setActive(e.target.checked)}
-            className="h-4 w-4 accent-tint"
-          />
-          <span className="text-subhead text-label">
-            Wird befüllt
-            <span className="block text-caption text-label2">
-              Pausierte Töpfe bleiben stehen, bekommen aber nichts mehr
-            </span>
-          </span>
-        </label>
-
-        <button
-          type="submit"
-          disabled={!valid || busy}
-          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
-        >
-          {pot ? 'Speichern' : 'Anlegen'}
-        </button>
-
+        <Group>
+          <ToggleRow label="Aktiv" hint="Pausiert bleibt der Stand, es kommt nichts dazu" checked={active} onChange={setActive} />
+        </Group>
         {pot && (
-          <button
-            type="button"
-            onClick={remove}
-            disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-body font-medium text-negative transition-colors duration-150 active:bg-fill/15 disabled:opacity-40"
-          >
-            <TrashIcon size={16} />
-            Topf löschen
-          </button>
+          <Group>
+            <DeleteRow label="Spartopf löschen" onClick={remove} />
+          </Group>
         )}
-      </form>
-    </BottomSheet>
+      </div>
+    </Sheet>
   )
 }

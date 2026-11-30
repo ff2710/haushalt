@@ -3,10 +3,10 @@ import { usePersonal } from '../../context/PersonalContext'
 import { ChevronRightIcon } from '../ui/Icon'
 import AddButton from '../ui/AddButton'
 import { formatMoney } from '../../lib/utils'
+import { plural } from '../../lib/format'
 import { budgetStatus } from '../../lib/budget'
 import { categoryColorMap } from '../../lib/categoryColors'
 import { orderedCategories } from '../../lib/categoryTree'
-import BudgetSheet from './BudgetSheet'
 import CategorySheet from './CategorySheet'
 import { EmptyRow, SectionHead, card, rowCls, sep } from './planningShared'
 import type { PfCategory, PfCategoryType } from '../../types'
@@ -16,8 +16,6 @@ import type { PfCategory, PfCategoryType } from '../../types'
 export default function PlanningCategories() {
   const { categories, monthTransactions, txError } = usePersonal()
 
-  const [budgetOpen, setBudgetOpen] = useState(false)
-  const [budgetCat, setBudgetCat] = useState<PfCategory | null>(null)
   const [catOpen, setCatOpen] = useState(false)
   const [catEdit, setCatEdit] = useState<PfCategory | null>(null)
   const [catType, setCatType] = useState<PfCategoryType>('expense')
@@ -48,7 +46,6 @@ export default function PlanningCategories() {
     }),
     [categories],
   )
-  const budgetRows = catRows.expense
 
   return (
     <div className="space-y-6">
@@ -75,12 +72,12 @@ export default function PlanningCategories() {
                           className={`${rowCls} min-w-0 flex-1 transition-colors duration-100 active:bg-fill/15`}
                           style={depth === 1 ? { paddingLeft: 34 } : undefined}
                         >
-                          <span className="flex min-w-0 items-center gap-2.5">
+                          <span className="flex min-w-0 flex-1 items-center gap-2.5">
                             <span
                               className="h-3 w-3 shrink-0 rounded-full ring-1 ring-sep"
                               style={{ backgroundColor: colors.get(c.id) ?? c.color }}
                             />
-                            <span className="min-w-0">
+                            <span className="min-w-0 flex-1">
                               <span
                                 className={
                                   'block truncate ' +
@@ -93,9 +90,11 @@ export default function PlanningCategories() {
                               </span>
                               {depth === 0 && children.length > 0 && (
                                 <span className="mt-0.5 block text-caption text-label2">
-                                  {children.length}{' '}
-                                  {children.length === 1 ? 'Unterkategorie' : 'Unterkategorien'}
+                                  {plural(children.length, 'Unterkategorie', 'Unterkategorien')}
                                 </span>
+                              )}
+                              {c.monthly_budget != null && (
+                                <BudgetLine category={c} spent={spentByCategory.get(c.id) ?? 0} unknown={txError} />
                               )}
                             </span>
                           </span>
@@ -119,82 +118,6 @@ export default function PlanningCategories() {
         )
       })}
 
-      {/* ── Budgets ───────────────────────────────────────────────────────── */}
-      <section>
-        <SectionHead title={'Budgets je Kategorie'} />
-        <div className={card}>
-          {txError
-            ? <EmptyRow>Die Umsätze konnten nicht vollständig geladen werden.</EmptyRow>
-            : budgetRows.length === 0
-            ? <EmptyRow>Keine Ausgaben-Kategorien vorhanden</EmptyRow>
-            : budgetRows.map(({ category: c, depth }, i) => {
-                const budget = c.monthly_budget == null ? null : Number(c.monthly_budget)
-                const spent = spentByCategory.get(c.id) ?? 0
-                const { level, ratio, overBy } = budgetStatus(spent, budget, Number(c.warn_ratio))
-                const over = level === 'over'
-                const warn = level === 'warn'
-                return (
-                  <div key={c.id}>
-                    {i > 0 && sep}
-                    <button
-                      onClick={() => {
-                        setBudgetCat(c)
-                        setBudgetOpen(true)
-                      }}
-                      className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
-                      style={depth === 1 ? { paddingLeft: 34 } : undefined}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span
-                          className={
-                            'block truncate ' +
-                            (depth === 1
-                              ? 'text-subhead text-label2'
-                              : 'text-body font-medium text-label')
-                          }
-                        >
-                          {c.name}
-                        </span>
-                        {level === 'none' ? (
-                          <span className="mt-0.5 block text-caption text-label2">
-                            Kein Budget gesetzt
-                          </span>
-                        ) : (
-                          <>
-                            <span className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-fill/10">
-                              <span
-                                className={
-                                  'block h-full rounded-full ' +
-                                  (over ? 'bg-negative/100' : warn ? 'bg-warning/100' : 'bg-tint')
-                                }
-                                style={{ width: `${Math.min(100, ratio * 100)}%` }}
-                              />
-                            </span>
-                            <span
-                              className={
-                                'mt-1 block text-caption ' +
-                                (over ? 'text-negative' : warn ? 'text-warning' : 'text-label2')
-                              }
-                            >
-                              {formatMoney(spent)} von {formatMoney(budget as number)}
-                              {over
-                                ? ` · ${formatMoney(overBy)} drüber`
-                                : warn
-                                  ? ' · Schwelle erreicht'
-                                  : ''}
-                            </span>
-                          </>
-                        )}
-                      </span>
-                      <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-label3" />
-                    </button>
-                  </div>
-                )
-              })}
-        </div>
-      </section>
-
-      <BudgetSheet open={budgetOpen} onClose={() => setBudgetOpen(false)} category={budgetCat} />
       <CategorySheet
         open={catOpen}
         onClose={() => setCatOpen(false)}
@@ -203,5 +126,28 @@ export default function PlanningCategories() {
         parentId={catParent}
       />
     </div>
+  )
+}
+
+/** Budgetstand direkt in der Kategorie-Zeile; geaendert wird im selben Sheet. */
+function BudgetLine({ category, spent, unknown }: { category: PfCategory; spent: number; unknown: boolean }) {
+  const budget = Number(category.monthly_budget)
+  const { level, ratio, overBy } = budgetStatus(spent, budget, Number(category.warn_ratio))
+  if (unknown) {
+    return <span className="mt-0.5 block text-caption text-label2">Budget {formatMoney(budget)}</span>
+  }
+  return (
+    <>
+      <span className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-fill/10" aria-hidden>
+        <span
+          className={'block h-full rounded-full ' + (level === 'over' ? 'bg-negative' : level === 'warn' ? 'bg-warning' : 'bg-tint')}
+          style={{ width: `${Math.min(100, ratio * 100)}%` }}
+        />
+      </span>
+      <span className={'mt-1 block text-caption ' + (level === 'over' ? 'text-negative' : level === 'warn' ? 'text-warning' : 'text-label2')}>
+        {formatMoney(spent)} von {formatMoney(budget)}
+        {level === 'over' ? ` · ${formatMoney(overBy)} drüber` : level === 'warn' ? ' · fast ausgeschöpft' : ''}
+      </span>
+    </>
   )
 }

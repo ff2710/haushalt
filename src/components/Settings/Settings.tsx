@@ -8,6 +8,8 @@ import * as backupService from '../../services/backupService'
 import { backupFilename, totalRows } from '../../lib/backup'
 import { downloadJson } from '../../lib/download'
 import Sheet from '../ui/Sheet'
+import ActionSheet from '../ui/ActionSheet'
+import { plural } from '../../lib/format'
 import { Group, Row } from '../ui/List'
 import { TextRow } from '../ui/Fields'
 import AvatarCircle from '../ui/AvatarCircle'
@@ -219,6 +221,26 @@ function NameList({ kind }: { kind: keyof typeof LISTS }) {
     inputRef.current?.focus()
   }
 
+  // Was das Loeschen anrichtet, konkret — vorher gefragt, weil sich die
+  // Zuordnung nicht zurueckholen laesst.
+  const [asking, setAsking] = useState<{ id: string; name: string } | null>(null)
+  const consequence = (id: string) => {
+    const n = app.items.filter((i) =>
+      kind === 'stores' ? i.store_id === id : kind === 'categories' ? i.category_id === id : i.unit === id,
+    ).length
+    const used = plural(n, 'Artikel', 'Artikel')
+    if (kind === 'units') {
+      return n === 0
+        ? 'Kein Artikel auf der Liste nutzt diese Einheit.'
+        : `${used} auf der Liste ${n === 1 ? 'behält' : 'behalten'} die Einheit. Sie wird nur nicht mehr vorgeschlagen.`
+    }
+    const what = kind === 'stores' ? 'diesen Laden' : 'diese Kategorie'
+    if (app.loadError) return `Artikel auf der Liste verlieren ${what}.`
+    return n === 0
+      ? 'Kein Artikel auf der Liste ist betroffen.'
+      : `${used} ${n === 1 ? 'verliert' : 'verlieren'} ${what}. Die Artikel bleiben auf der Liste.`
+  }
+
   const remove = (id: string) => {
     if (kind === 'stores') void app.deleteStore(id)
     else if (kind === 'categories') void app.deleteCategory(id)
@@ -249,13 +271,20 @@ function NameList({ kind }: { kind: keyof typeof LISTS }) {
           {list.map((item) => (
             <div key={item.id} className="flex min-h-[2.75rem] items-center gap-3 pl-4 pr-1">
               <span className="min-w-0 flex-1 break-words text-body">{item.name}</span>
-              <button type="button" onClick={() => remove(item.id)} aria-label={`${item.name} löschen`} className="flex h-11 w-11 flex-none items-center justify-center text-negative active:opacity-60">
+              <button type="button" onClick={() => setAsking(item)} aria-label={`${item.name} löschen`} className="flex h-11 w-11 flex-none items-center justify-center text-negative active:opacity-60">
                 <TrashIcon size={18} />
               </button>
             </div>
           ))}
         </Group>
       )}
+      <ActionSheet
+        open={asking !== null}
+        title={asking ? `„${asking.name}“ löschen?` : ''}
+        message={asking ? consequence(asking.id) : undefined}
+        onClose={() => setAsking(null)}
+        actions={[{ label: 'Löschen', destructive: true, onSelect: () => { if (asking) remove(asking.id) } }]}
+      />
     </>
   )
 }

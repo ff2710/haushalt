@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import BottomSheet from '../ui/BottomSheet'
-import { TrashIcon } from '../ui/Icon'
+import { useMemo, useState } from 'react'
+import Sheet, { SheetHost, useDirty } from '../ui/Sheet'
+import ActionSheet from '../ui/ActionSheet'
+import { Group } from '../ui/List'
+import { AmountRow, DeleteRow, SelectRow, TextRow } from '../ui/Fields'
+import { isBadEuroInput, parseEuroInput } from '../../lib/amount'
+import { formatAmountInput, plural } from '../../lib/format'
 import { usePersonal } from '../../context/PersonalContext'
 import { PF_CATEGORY_COLORS } from '../../constants'
 import { categoryColorMap } from '../../lib/categoryColors'
@@ -36,26 +40,31 @@ interface Props {
  * Hauptkategorien. Verschoben wird nur beim Bearbeiten, wo es auch gebraucht
  * wird (versehentlich falsch einsortiert).
  */
-export default function CategorySheet({ open, onClose, category, type, parentId }: Props) {
-  const { categories, addCategory, updateCategory, deleteCategory } = usePersonal()
+export default function CategorySheet({ open, ...props }: Props) {
+  return (
+    <SheetHost open={open}>
+      <Form {...props} />
+    </SheetHost>
+  )
+}
 
-  const [name, setName]       = useState('')
-  const [color, setColor]     = useState<string>(PF_CATEGORY_COLORS[0])
-  const [parent, setParentId] = useState<string | null>(null)
-  const [bucket, setBucket]   = useState<PfPlanningBucket | null>(null)
-  const [busy, setBusy]       = useState(false)
+const WARN_STEPS = [0.5, 0.7, 0.8, 0.9]
+
+function Form({ onClose, category, type, parentId }: Omit<Props, 'open'>) {
+  const { categories, transactions, txError, addCategory, updateCategory, deleteCategory } = usePersonal()
+
+  const [name, setName] = useState(category?.name ?? '')
+  const [color, setColor] = useState<string>(category?.color ?? PF_CATEGORY_COLORS[0])
+  const [parent, setParentId] = useState<string | null>(category ? category.parent_id : parentId)
+  const [bucket, setBucket] = useState<PfPlanningBucket | null>(category?.planning_bucket ?? null)
+  const [budgetRaw, setBudget] = useState(() => formatAmountInput(category?.monthly_budget))
+  const [warnRatio, setWarn] = useState(Number(category?.warn_ratio ?? 0.8))
+  const [askDelete, setAskDelete] = useState(false)
+  const dirty = useDirty([name, color, parent, bucket, budgetRaw, warnRatio])
 
   // Beim Bearbeiten gilt die Art der Kategorie, beim Anlegen die des Abschnitts.
   const effectiveType = category?.type ?? type
-
-  useEffect(() => {
-    if (!open) return
-    setName(category?.name ?? '')
-    setColor(category?.color ?? PF_CATEGORY_COLORS[0])
-    setParentId(category ? category.parent_id : parentId)
-    setBucket(category?.planning_bucket ?? null)
-    setBusy(false)
-  }, [open, category, parentId])
+  const budget = parseEuroInput(budgetRaw)
 
   const children = useMemo(
     () => (category ? categories.filter((c) => c.parent_id === category.id) : []),
@@ -106,12 +115,10 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
       c.name.toLowerCase() === trimmed.toLowerCase(),
   )
 
-  const valid = trimmed.length > 0 && !duplicate
+  // Ein Budget von 0 waere sofort ueberschritten; leer heisst "kein Budget".
+  const valid = trimmed.length > 0 && !duplicate && !isBadEuroInput(budgetRaw)
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!valid || busy) return
-    setBusy(true)
+  const save = async () => {
     const payload = {
       name: trimmed,
       type: effectiveType,
@@ -120,31 +127,27 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
       // (Elternteil geloescht) nicht farblos dasteht.
       color: parentCategory ? (derivedColor ?? parentCategory.color) : color,
       parent_id: parent,
-      // Der Topf haengt an der Hauptkategorie. Eine Unterkategorie erbt ihn
-      // ueber ihr Elternteil und traegt deshalb selbst keinen.
+      // Die Gruppe haengt an der Hauptkategorie. Eine Unterkategorie erbt sie
+      // ueber ihr Elternteil und traegt deshalb selbst keine.
       planning_bucket: parentCategory ? null : bucket,
-      monthly_budget: category?.monthly_budget ?? null,
-      warn_ratio: category?.warn_ratio ?? 0.8,
+      monthly_budget: effectiveType === 'expense' ? budget : null,
+      warn_ratio: warnRatio,
     }
-    const ok = category ? await updateCategory(category.id, payload) : await addCategory(payload)
-    setBusy(false)
-    if (ok) onClose()
+    return category ? updateCategory(category.id, payload) : !!(await addCategory(payload))
   }
 
-  const remove = async () => {
-    if (!category || busy) return
-    setBusy(true)
-    const ok = await deleteCategory(category.id)
-    setBusy(false)
-    if (ok) onClose()
-  }
-
-  const field =
-    'mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint'
-
-  const chip = (on: boolean) =>
-    'hit rounded-xl px-3 py-2 text-footnote font-medium transition-colors duration-150 ' +
-    (on ? 'bg-tint text-on-tint' : 'bg-fill/10 text-label2')
+  const used = category && !txError
+    ? transactions.filter((t) => t.category_id === category.id).length
+    : null
+  const consequences = [
+    used === null
+      ? 'Gebuchtes bleibt erhalten, verliert aber die Kategorie.'
+      : used > 0
+        ? `${plural(used, 'Buchung bleibt erhalten, verliert', 'Buchungen bleiben erhalten, verlieren')} aber die Kategorie.`
+        : 'Auf diese Kategorie ist nichts gebucht.',
+    'Fixkosten, Einnahmen und Monatspläne behalten ihre Beträge.',
+    hasChildren ? `${plural(children.length, 'Unterkategorie wird zur Hauptkategorie.', 'Unterkategorien werden zu Hauptkategorien.')}` : '',
+  ].filter(Boolean).join(' ')
 
   const kindLabel = effectiveType === 'expense' ? 'Ausgaben' : 'Einnahme'
   const title = category
@@ -156,163 +159,96 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
       : `Neue ${kindLabel}-Kategorie`
 
   return (
-    <BottomSheet open={open} onClose={onClose}>
-      <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">{title}</h2>
-        {/* Statt einer Auswahl: der Kontext steht als Satz da, damit klar ist,
-            wo das hier landet. */}
-        {!category && (
-          <p className="mt-1 text-footnote text-label2">
-            {parentCategory ? (
-              <>
-                unter{' '}
-                <span className="font-medium text-label">{parentCategory.name}</span>
-              </>
-            ) : (
-              `Eigenständige ${kindLabel === 'Ausgaben' ? 'Ausgaben-Kategorie' : 'Einnahme-Kategorie'}`
-            )}
-          </p>
-        )}
-
-        <label className="mt-4 block text-footnote font-medium text-label2">Name</label>
-        <input aria-label="Name"
-          autoFocus={!category}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={parentCategory ? 'z. B. Media & Entertainment' : 'z. B. Freizeit'}
-          className={field}
-        />
-        {duplicate && (
-          <p className="mt-1.5 text-caption text-negative">
-            {parentCategory
-              ? `Unter „${parentCategory.name}" gibt es diesen Namen schon.`
-              : 'Diesen Namen gibt es als Hauptkategorie schon.'}
-          </p>
-        )}
-
-        {/* ── Planungs-Topf ────────────────────────────────────────────────
-            Die grobe Ebene ueber der Kategorie (50/30/20). Nur an
-            Hauptkategorien gepflegt — Unterkategorien erben ihn. */}
-        {effectiveType === 'expense' && !parentCategory && (
-          <>
-            <label className="mt-4 block text-footnote font-medium text-label2">
-              Planungs-Topf <span className="text-label2">(optional)</span>
-            </label>
-            <div className="mt-1.5 flex flex-wrap gap-2">
-              {BUCKETS.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setBucket(bucket === id ? null : id)}
-                  aria-pressed={bucket === id} className={chip(bucket === id)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <p className="mt-1.5 text-caption leading-snug text-label2">
-              {bucket === 'sparen'
-                ? 'Zählt in der Übersicht als gespartes Geld, nicht als Ausgabe.'
-                : 'Bestimmt später, in welchen der drei Töpfe (50/30/20) diese Ausgaben fallen.'}
-            </p>
-          </>
-        )}
-        {parentCategory && (
-          <p className="mt-4 rounded-2xl bg-fill/10 px-4 py-3 text-footnote leading-snug text-label2">
-            Planungs-Topf und Art kommen von „{parentCategory.name}".
-          </p>
-        )}
-
-        {/* ── Farbe ────────────────────────────────────────────────────────── */}
-        <label className="mt-4 block text-footnote font-medium text-label2">Farbe</label>
-        {parentCategory ? (
-          <div className="mt-1.5 flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
-            <span
-              className="h-6 w-6 shrink-0 rounded-full ring-1 ring-sep"
-              style={{ backgroundColor: derivedColor ?? parentCategory.color }}
-            />
-            <span className="text-footnote leading-snug text-label2">
-              Wird aus „{parentCategory.name}" abgeleitet — so bleibt im Diagramm sichtbar,
-              was zusammengehört.
-            </span>
-          </div>
-        ) : (
-          <div className="mt-1.5 flex flex-wrap gap-2.5">
-            {PF_CATEGORY_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-label={`Farbe ${c}`}
-                onClick={() => setColor(c)}
-                style={{ backgroundColor: c }}
-                className={
-                  'h-8 w-8 rounded-full transition-transform duration-150 active:scale-90 ' +
-                  (color === c ? 'ring-2 ring-tint ring-offset-2' : 'ring-1 ring-sep')
-                }
-              />
-            ))}
-          </div>
-        )}
-
-        {/* ── Verschieben (nur beim Bearbeiten) ─────────────────────────────
-            Beim Anlegen steht die Einordnung durch den Kontext fest. Beim
-            Bearbeiten braucht es den Weg, um falsch Einsortiertes zu heilen. */}
-        {category && !hasChildren && moveTargets.length > 0 && (
-          <>
-            <label className="mt-5 block text-footnote font-medium text-label2">
-              Einordnung
-            </label>
-            <div className="mt-1.5 flex flex-wrap gap-2">
-              <button type="button" onClick={() => setParentId(null)} aria-pressed={parent === null} className={chip(parent === null)}>
-                Eigenständig
-              </button>
-              {moveTargets.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setParentId(c.id)}
-                  aria-pressed={parent === c.id} className={chip(parent === c.id)}
-                >
-                  unter {c.name}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-        {category && hasChildren && (
-          <p className="mt-4 rounded-2xl bg-fill/10 px-4 py-3 text-footnote leading-snug text-label2">
-            {children.length === 1 ? 'Eine Unterkategorie hängt' : `${children.length} Unterkategorien hängen`}{' '}
-            hier dran — deshalb bleibt das eine Hauptkategorie.
-          </p>
-        )}
-
-        <button
-          type="submit"
-          disabled={!valid || busy}
-          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
+    <Sheet
+      title={title}
+      size="large"
+      onClose={onClose}
+      dirty={dirty}
+      confirm={{ label: 'Sichern', disabled: !valid, onConfirm: save }}
+    >
+      <div className="space-y-6 pt-2">
+        <Group
+          footer={
+            duplicate
+              ? parentCategory
+                ? `Unter „${parentCategory.name}“ gibt es diesen Namen schon.`
+                : 'Diesen Namen gibt es als Hauptkategorie schon.'
+              : parentCategory
+                ? `Unterkategorie von „${parentCategory.name}“. Gruppe, Art und Farbe kommen von dort.`
+                : undefined
+          }
         >
-          {category ? 'Speichern' : 'Anlegen'}
-        </button>
+          <TextRow label="Name" autoFocus={!category} value={name} onChange={setName} />
+          {/* Verschoben wird nur beim Bearbeiten — beim Anlegen steht die
+              Einordnung durch den Kontext fest. */}
+          {category && !hasChildren && moveTargets.length > 0 && (
+            <SelectRow label="Einordnung" value={parent ?? ''} onChange={(v) => setParentId(v || null)}>
+              <option value="">Eigenständig</option>
+              {moveTargets.map((c) => <option key={c.id} value={c.id}>unter {c.name}</option>)}
+            </SelectRow>
+          )}
+        </Group>
+
+        {effectiveType === 'expense' && (
+          <>
+            <Group footer="Gruppe für die 50/30/20-Ziele. „Sparen“ zählt als gespartes Geld, nicht als Ausgabe.">
+              {!parentCategory && (
+                <SelectRow label="Gruppe" value={bucket ?? ''} onChange={(v) => setBucket((v || null) as PfPlanningBucket | null)}>
+                  <option value="">Keine</option>
+                  {BUCKETS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                </SelectRow>
+              )}
+              <AmountRow label="Monatsbudget" placeholder="ohne" value={budgetRaw} onChange={setBudget} />
+              {budget !== null && (
+                <SelectRow label="Warnen ab" value={String(warnRatio)} onChange={(v) => setWarn(Number(v))}>
+                  {[...new Set([...WARN_STEPS, warnRatio])].sort().map((w) => (
+                    <option key={w} value={w}>{Math.round(w * 100)} %</option>
+                  ))}
+                </SelectRow>
+              )}
+            </Group>
+          </>
+        )}
+
+        {!parentCategory && (
+          <Group header="Farbe">
+            <div role="radiogroup" aria-label="Farbe" className="flex flex-wrap gap-3 p-4">
+              {PF_CATEGORY_COLORS.map((c, i) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={color === c}
+                  aria-label={`Farbe ${i + 1}`}
+                  onClick={() => setColor(c)}
+                  style={{ backgroundColor: c }}
+                  className={'hit h-8 w-8 rounded-full ' + (color === c ? 'ring-2 ring-tint ring-offset-2 ring-offset-surface' : 'ring-1 ring-sep')}
+                />
+              ))}
+            </div>
+          </Group>
+        )}
 
         {category && (
-          <>
-            <button
-              type="button"
-              onClick={remove}
-              disabled={busy}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-body font-medium text-negative transition-colors duration-150 active:bg-fill/15 disabled:opacity-40"
-            >
-              <TrashIcon size={16} />
-              Löschen
-            </button>
-            <p className="mt-1 text-center text-caption leading-snug text-label2">
-              {hasChildren
-                ? 'Die Unterkategorien bleiben erhalten und werden wieder zu Hauptkategorien.'
-                : 'Bereits gebuchte Umsätze bleiben erhalten, sie verlieren nur ihre Kategorie.'}
-            </p>
-          </>
+          <Group>
+            <DeleteRow label="Kategorie löschen" onClick={() => setAskDelete(true)} />
+          </Group>
         )}
-      </form>
-    </BottomSheet>
+      </div>
+
+      <ActionSheet
+        open={askDelete}
+        title={`Kategorie „${category?.name}“ löschen?`}
+        message={consequences}
+        onClose={() => setAskDelete(false)}
+        actions={[{
+          label: 'Kategorie löschen',
+          destructive: true,
+          onSelect: () => {
+            if (category) void deleteCategory(category.id).then((ok) => { if (ok) onClose() })
+          },
+        }]}
+      />
+    </Sheet>
   )
 }

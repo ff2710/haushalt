@@ -1,10 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import BottomSheet from '../ui/BottomSheet'
-import { TrashIcon } from '../ui/Icon'
+import { useState } from 'react'
+import Sheet, { SheetHost, useDirty } from '../ui/Sheet'
+import { Group } from '../ui/List'
+import { AmountRow, DeleteRow, MonthRow, SelectRow, TextRow, ToggleRow } from '../ui/Fields'
 import { usePersonal } from '../../context/PersonalContext'
-import { parseEuroInput, isBadEuroInput } from '../../lib/amount'
+import { parseEuroInput } from '../../lib/amount'
+import { formatAmountInput } from '../../lib/format'
+import { deleteWithUndo } from '../../lib/deleteWithUndo'
 import { monthlyContribution } from '../../lib/forecast'
 import { formatMoney, todayISO } from '../../lib/utils'
+import CategoryOptions from './CategoryOptions'
 import type { PfCadence, PfFixedCost } from '../../types'
 
 export const CADENCES: { id: PfCadence; label: string }[] = [
@@ -22,55 +26,43 @@ interface Props {
 }
 
 export default function FixedCostSheet({ open, onClose, fixedCost }: Props) {
+  return (
+    <SheetHost open={open}>
+      <Form fixedCost={fixedCost} onClose={onClose} />
+    </SheetHost>
+  )
+}
+
+function Form({ fixedCost, onClose }: Omit<Props, 'open'>) {
   const { categories, addFixedCost, updateFixedCost, deleteFixedCost } = usePersonal()
 
-  const [name, setName]         = useState('')
-  const [amountRaw, setAmount]  = useState('')
-  const [cadence, setCadence]   = useState<PfCadence>('monthly')
-  const [dueMonth, setDue]      = useState('')
-  const [startMonth, setStart]  = useState('')
-  const [amortize, setAmortize] = useState(true)
-  const [categoryId, setCat]    = useState<string | null>(null)
-  const [active, setActive]     = useState(true)
-  const [busy, setBusy]         = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    setName(fixedCost?.name ?? '')
-    setAmount(fixedCost ? String(fixedCost.amount).replace('.', ',') : '')
-    setCadence(fixedCost?.cadence ?? 'monthly')
-    setDue(fixedCost?.due_month ?? '')
-    setStart(fixedCost?.start_month ?? '')
-    setAmortize(fixedCost?.amortize ?? true)
-    setCat(fixedCost?.category_id ?? null)
-    setActive(fixedCost?.active ?? true)
-    setBusy(false)
-  }, [open, fixedCost])
+  const [name, setName] = useState(fixedCost?.name ?? '')
+  const [amountRaw, setAmount] = useState(() => formatAmountInput(fixedCost?.amount))
+  const [cadence, setCadence] = useState<PfCadence>(fixedCost?.cadence ?? 'monthly')
+  const [dueMonth, setDue] = useState(fixedCost?.due_month ?? '')
+  const [startMonth, setStart] = useState(fixedCost?.start_month ?? '')
+  const [amortize, setAmortize] = useState(fixedCost?.amortize ?? true)
+  const [categoryId, setCat] = useState(fixedCost?.category_id ?? '')
+  const [active, setActive] = useState(fixedCost?.active ?? true)
+  const dirty = useDirty([name, amountRaw, cadence, dueMonth, startMonth, amortize, categoryId, active])
 
   const amount = parseEuroInput(amountRaw)
   const needsDue = cadence !== 'monthly'
-  const valid = !!name.trim() && amount !== null && (!needsDue || !!dueMonth)
+  const monthOk = (m: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m)
+  const valid =
+    !!name.trim() && amount !== null && (!needsDue || monthOk(dueMonth)) &&
+    (!startMonth || monthOk(startMonth))
 
-  // Live-Vorschau: was steuert der Posten diesen Monat zur Prognose bei?
+  // Live-Vorschau: was steuert der Posten diesen Monat bei?
   const preview =
-    amount !== null && (!needsDue || dueMonth)
+    valid && amount !== null
       ? monthlyContribution(
-          {
-            amount,
-            cadence,
-            due_month: dueMonth || null,
-            start_month: startMonth || null,
-            amortize,
-            active,
-          },
+          { amount, cadence, due_month: dueMonth || null, start_month: startMonth || null, amortize, active },
           todayISO().slice(0, 7),
         )
       : 0
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!valid || busy) return
-    setBusy(true)
+  const save = () => {
     const payload = {
       name: name.trim(),
       amount: amount as number,
@@ -78,158 +70,59 @@ export default function FixedCostSheet({ open, onClose, fixedCost }: Props) {
       due_month: needsDue ? dueMonth : null,
       start_month: startMonth || null,
       amortize,
-      category_id: categoryId,
+      category_id: categoryId || null,
       active,
     }
-    const ok = fixedCost ? await updateFixedCost(fixedCost.id, payload) : await addFixedCost(payload)
-    setBusy(false)
-    // Bei einem Fehler bleibt das Sheet mit allen Eingaben offen.
-    if (ok) onClose()
+    return fixedCost ? updateFixedCost(fixedCost.id, payload) : addFixedCost(payload)
   }
 
-  const remove = async () => {
-    if (!fixedCost || busy) return
-    setBusy(true)
-    const ok = await deleteFixedCost(fixedCost.id)
-    setBusy(false)
-    if (ok) onClose()
+  const remove = () => {
+    if (!fixedCost) return
+    deleteWithUndo(fixedCost.id, `„${fixedCost.name}“ gelöscht`, () => deleteFixedCost(fixedCost.id))
+    onClose()
   }
-
-  const chip = (on: boolean) =>
-    'hit rounded-xl px-3 py-2 text-footnote font-medium transition-colors duration-150 ' +
-    (on ? 'bg-tint text-on-tint' : 'bg-fill/10 text-label2')
-
-  const field =
-    'mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint'
 
   return (
-    <BottomSheet open={open} onClose={onClose}>
-      <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
-          {fixedCost ? 'Fixkosten bearbeiten' : 'Neue Fixkosten'}
-        </h2>
-
-        <label className="mt-4 block text-footnote font-medium text-label2">Name</label>
-        <input aria-label="Name"
-          autoFocus={!fixedCost}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="z. B. Miete"
-          className={field}
-        />
-
-        <label className="mt-4 block text-footnote font-medium text-label2">Betrag</label>
-        <input aria-label="Betrag"
-          inputMode="decimal"
-          value={amountRaw}
-          onChange={(e) => setAmount(e.target.value)}
-          placeholder="0,00"
-          className={field}
-        />
-        {isBadEuroInput(amountRaw) && (
-          <p role="alert" className="mt-1.5 text-caption text-negative">Bitte eindeutig eingeben, z. B. 1.234,50</p>
-        )}
-
-        <label className="mt-4 block text-footnote font-medium text-label2">Rhythmus</label>
-        <div className="mt-1.5 flex flex-wrap gap-2">
-          {CADENCES.map((c) => (
-            <button key={c.id} type="button" onClick={() => setCadence(c.id)} aria-pressed={cadence === c.id} className={chip(cadence === c.id)}>
-              {c.label}
-            </button>
-          ))}
-        </div>
-
-        {needsDue && (
-          <>
-            <label className="mt-4 block text-footnote font-medium text-label2">
-              Fällig im Monat
-            </label>
-            <input aria-label="Fällig im Monat" type="month" value={dueMonth} onChange={(e) => setDue(e.target.value)} className={field} />
-          </>
-        )}
-
-        <label className="mt-4 block text-footnote font-medium text-label2">
-          Ab wann zurücklegen <span className="text-label2">(optional)</span>
-        </label>
-        <input aria-label="Ab wann zurücklegen" type="month" value={startMonth} onChange={(e) => setStart(e.target.value)} className={field} />
-
-        {needsDue && (
-          <label className="mt-4 flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
-            <input
-              type="checkbox"
+    <Sheet
+      title={fixedCost ? 'Fixkosten' : 'Neue Fixkosten'}
+      size="large"
+      onClose={onClose}
+      dirty={dirty}
+      confirm={{ label: 'Sichern', disabled: !valid, onConfirm: save }}
+    >
+      <div className="space-y-6 pt-2">
+        <Group footer="Gilt als Vorlage für neue Monatspläne.">
+          <TextRow label="Name" autoFocus={!fixedCost} value={name} onChange={setName} />
+          <AmountRow label="Betrag" value={amountRaw} onChange={setAmount} />
+          <SelectRow label="Rhythmus" value={cadence} onChange={(v) => setCadence(v as PfCadence)}>
+            {CADENCES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </SelectRow>
+        </Group>
+        <Group footer={preview > 0 ? `Zählt diesen Monat mit ${formatMoney(preview)}.` : undefined}>
+          {needsDue && <MonthRow label="Fällig im" value={dueMonth} onChange={setDue} />}
+          <MonthRow label="Zurücklegen ab" clearable value={startMonth} onChange={setStart} />
+          {needsDue && (
+            <ToggleRow
+              label="Auf Monate verteilen"
+              hint="Sonst zählt der volle Betrag erst im Fälligkeitsmonat"
               checked={amortize}
-              onChange={(e) => setAmortize(e.target.checked)}
-              className="h-4 w-4 accent-tint"
+              onChange={setAmortize}
             />
-            <span className="text-subhead text-label">
-              Auf Monate verteilen
-              <span className="block text-caption text-label2">
-                Sonst schlägt der volle Betrag erst im Fälligkeitsmonat zu
-              </span>
-            </span>
-          </label>
-        )}
-
-        <label className="mt-2 flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
-          <input
-            type="checkbox"
-            checked={active}
-            onChange={(e) => setActive(e.target.checked)}
-            className="h-4 w-4 accent-tint"
-          />
-          <span className="text-subhead text-label">Aktiv</span>
-        </label>
-
-        {categories.filter((c) => c.type === 'expense').length > 0 && (
-          <>
-            <label className="mt-4 block text-footnote font-medium text-label2">
-              Kategorie <span className="text-label2">(optional)</span>
-            </label>
-            <div className="mt-1.5 flex flex-wrap gap-2">
-              {categories
-                .filter((c) => c.type === 'expense')
-                .map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setCat(categoryId === c.id ? null : c.id)}
-                    aria-pressed={categoryId === c.id} className={chip(categoryId === c.id)}
-                  >
-                    {c.name}
-                  </button>
-                ))}
-            </div>
-          </>
-        )}
-
-        {preview > 0 && (
-          <p className="mt-4 rounded-2xl bg-tint/10 px-4 py-3 text-footnote leading-snug text-label2">
-            Zählt diesen Monat mit{' '}
-            <span className="font-semibold text-label">{formatMoney(preview)}</span> in die
-            Prognose.
-          </p>
-        )}
-
-        <button
-          type="submit"
-          disabled={!valid || busy}
-          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
-        >
-          {fixedCost ? 'Speichern' : 'Anlegen'}
-        </button>
-
+          )}
+        </Group>
+        <Group>
+          <SelectRow label="Kategorie" value={categoryId} onChange={setCat}>
+            <option value="">Ohne Kategorie</option>
+            <CategoryOptions categories={categories.filter((c) => c.type === 'expense')} />
+          </SelectRow>
+          <ToggleRow label="Aktiv" hint="Pausiert zählen sie nirgends mit" checked={active} onChange={setActive} />
+        </Group>
         {fixedCost && (
-          <button
-            type="button"
-            onClick={remove}
-            disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-body font-medium text-negative transition-colors duration-150 active:bg-fill/15 disabled:opacity-40"
-          >
-            <TrashIcon size={16} />
-            Löschen
-          </button>
+          <Group>
+            <DeleteRow label="Fixkosten löschen" onClick={remove} />
+          </Group>
         )}
-      </form>
-    </BottomSheet>
+      </div>
+    </Sheet>
   )
 }

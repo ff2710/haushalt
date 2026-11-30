@@ -171,3 +171,42 @@ export function ToggleRow({
     </button>
   )
 }
+
+/** Monat ('YYYY-MM') mit dem nativen Auswahlfeld. `clearable`: darf leer sein. */
+export function MonthRow({
+  label, value, onChange, clearable = false,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  clearable?: boolean
+}) {
+  const id = useId()
+  return (
+    <div className={row}>
+      <label htmlFor={id} className="flex-none text-body text-label">{label}</label>
+      <input
+        id={id}
+        type="month"
+        value={value}
+        placeholder="JJJJ-MM"
+        onChange={(e) => onChange(e.target.value)}
+        className={bare + ' flex-1 text-right'}
+      />
+      {clearable && value && (
+        <button type="button" aria-label={`${label} leeren`} onClick={() => onChange('')} className="hit text-subhead text-tint">
+          Leeren
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Loeschen am Ende eines Formulars. */
+export function DeleteRow({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} className="min-h-[2.75rem] w-full text-body text-negative active:bg-fill/15 disabled:opacity-40">
+      {label}
+    </button>
+  )
+}
