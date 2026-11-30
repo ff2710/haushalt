@@ -3,7 +3,7 @@ import BottomSheet from '../ui/BottomSheet'
 import { TrashIcon, MinusCircleIcon } from '../ui/Icon'
 import AddButton from '../ui/AddButton'
 import { usePersonal } from '../../context/PersonalContext'
-import { parseAmount } from '../../lib/amount'
+import { parseEuroInput, isBadEuroInput } from '../../lib/amount'
 import { formatMoney } from '../../lib/utils'
 import type { PfAccount, PfAccountType } from '../../types'
 
@@ -81,8 +81,15 @@ export default function AccountSheet({ open, onClose, account }: Props) {
    *  Beim Anlegen darf 'bar' daher nicht waehlbar sein, wenn es schon eines
    *  gibt — sonst laeuft man in einen Datenbankfehler. */
   const cashExists = accounts.some((a) => a.type === 'bar' && a.id !== account?.id)
-  const num = (raw: string) => Math.abs(parseAmount(raw) ?? 0)
+  // Leer heisst 0. Unlesbares sperrt das Speichern (cashInvalid), wird also
+  // nie als 0 geschrieben.
+  const num = (raw: string) => parseEuroInput(raw, { allowZero: true }) ?? 0
   const locationTotal = locations.reduce((s, l) => s + num(l.amount), 0)
+  const cashInvalid =
+    isCash &&
+    (locations.length === 0
+      ? isBadEuroInput(cashRaw, { allowZero: true })
+      : locations.some((l) => isBadEuroInput(l.amount, { allowZero: true })))
   /** Das Bargeld-Konto: nicht löschbar und nicht umwidmbar, es soll immer
    *  eines geben. Geprüft wird die GESPEICHERTE Art — sonst könnte man es
    *  erst auf „Girokonto" umstellen und danach löschen, und der Bestand wäre
@@ -92,7 +99,7 @@ export default function AccountSheet({ open, onClose, account }: Props) {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const trimmed = name.trim()
-    if (!trimmed || busy) return
+    if (!trimmed || busy || cashInvalid) return
     setBusy(true)
 
     // Sind Orte im Spiel, gilt deren Summe — stated_balance ruht dann.
@@ -309,6 +316,12 @@ export default function AccountSheet({ open, onClose, account }: Props) {
           </>
         )}
 
+        {cashInvalid && (
+          <p role="alert" className="mt-1.5 text-[12px] text-red-600">
+            Bitte Beträge eindeutig eingeben, z. B. 1.234,50
+          </p>
+        )}
+
         <div className="mt-4 space-y-2">
           <label className="flex items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3">
             <input
@@ -343,7 +356,7 @@ export default function AccountSheet({ open, onClose, account }: Props) {
 
         <button
           type="submit"
-          disabled={!name.trim() || busy}
+          disabled={!name.trim() || busy || cashInvalid}
           className="mt-5 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
         >
           {account ? 'Speichern' : 'Konto anlegen'}

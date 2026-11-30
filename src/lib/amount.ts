@@ -53,10 +53,24 @@ export function parseAmount(raw: string): number | null {
 const PLAIN_EURO = /^(\d+([.,]\d{0,2})?|[.,]\d{1,2})$/
 const GROUPED_EURO = /^[1-9]\d{0,2}(\.\d{3})+(,\d{0,2})?$/
 
-export function parseEuroInput(raw: string): number | null {
+export function parseEuroInput(raw: string, opts: { allowZero?: boolean } = {}): number | null {
   // Nur am Rand bereinigen: mitten in der Zahl wuerde aus "12 50" still 1250.
   const s = raw.trim().replace(/^€\s*|\s*€$/g, '')
   if (!PLAIN_EURO.test(s) && !GROUPED_EURO.test(s)) return null
   const n = parseAmount(s)
-  return n !== null && n > 0 ? n : null
+  if (n === null) return null
+  return n > 0 || (opts.allowZero && n === 0) ? n : null
+}
+
+/** Etwas getippt, aber kein gueltiger Betrag. Leer ist hier KEIN Fehler. */
+export function isBadEuroInput(raw: string, opts: { allowZero?: boolean } = {}): boolean {
+  return raw.trim() !== '' && parseEuroInput(raw, opts) === null
+}
+
+/** Prozentwert 0–100, hoechstens zwei Nachkommastellen. */
+export function parsePercentInput(raw: string): number | null {
+  const s = raw.trim().replace(/\s*%$/, '')
+  if (!/^(\d{1,3}([.,]\d{0,2})?|[.,]\d{1,2})$/.test(s)) return null
+  const n = Number(s.replace(',', '.'))
+  return n <= 100 ? n : null
 }

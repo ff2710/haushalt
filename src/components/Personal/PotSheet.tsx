@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import BottomSheet from '../ui/BottomSheet'
 import { TrashIcon } from '../ui/Icon'
 import { usePersonal } from '../../context/PersonalContext'
-import { parseAmount } from '../../lib/amount'
+import { parseEuroInput, isBadEuroInput } from '../../lib/amount'
 import type { PfPot } from '../../types'
 
 interface Props {
@@ -34,18 +34,17 @@ export default function PotSheet({ open, onClose, pot }: Props) {
     setBusy(false)
   }, [open, pot])
 
-  const num = (raw: string) => {
-    const p = parseAmount(raw)
-    return p === null ? null : Math.abs(p)
-  }
-  const target = targetRaw.trim() === '' ? null : num(targetRaw)
-  const cap    = capRaw.trim() === '' ? null : num(capRaw)
+  const current = parseEuroInput(currentRaw, { allowZero: true })
+  const target = parseEuroInput(targetRaw)
+  const cap    = parseEuroInput(capRaw)
 
   // Das Schema verlangt ein Ziel > 0, wenn eines gesetzt ist. Ein Ziel von 0
   // waere sofort erreicht und der Fortschrittsbalken darueber sinnlos.
-  const targetInvalid = targetRaw.trim() !== '' && (target === null || target === 0)
-  const capInvalid    = capRaw.trim() !== '' && (cap === null || cap === 0)
-  const valid = !!name.trim() && !targetInvalid && !capInvalid
+  const currentInvalid = isBadEuroInput(currentRaw, { allowZero: true })
+  const targetInvalid = isBadEuroInput(targetRaw)
+  const capInvalid    = isBadEuroInput(capRaw)
+  // Leer heisst 0 — Unlesbares dagegen wird nie still zu 0.
+  const valid = !!name.trim() && !currentInvalid && !targetInvalid && !capInvalid
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -53,7 +52,7 @@ export default function PotSheet({ open, onClose, pot }: Props) {
     setBusy(true)
     const payload = {
       name: name.trim(),
-      current_amount: num(currentRaw) ?? 0,
+      current_amount: current ?? 0,
       target_amount: target,
       monthly_cap: cap,
       priority: pot?.priority ?? pots.length,
@@ -106,6 +105,9 @@ export default function PotSheet({ open, onClose, pot }: Props) {
           placeholder="0,00"
           className={field}
         />
+        {currentInvalid && (
+          <p role="alert" className="mt-1.5 text-[12px] text-red-600">Bitte eindeutig eingeben, z. B. 1.234,50</p>
+        )}
 
         <label className="mt-4 block text-[13px] font-medium text-zinc-500">
           Ziel <span className="text-zinc-400">(leer = ohne Ziel)</span>

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import BottomSheet from '../ui/BottomSheet'
 import { TrashIcon } from '../ui/Icon'
 import { usePersonal } from '../../context/PersonalContext'
-import { parseAmount } from '../../lib/amount'
+import { parseEuroInput, parsePercentInput } from '../../lib/amount'
 import type { PfAllocationStep, PfStepKind } from '../../types'
 
 const KINDS: { id: PfStepKind; label: string; help: string }[] = [
@@ -42,14 +42,13 @@ export default function StepSheet({ open, onClose, step }: Props) {
     setBusy(false)
   }, [open, step])
 
-  const parsed = parseAmount(raw)
-  const value = parsed === null ? null : Math.abs(parsed)
+  const value =
+    kind === 'percent' ? parsePercentInput(raw) : parseEuroInput(raw, { allowZero: true })
   const needsValue = kind === 'fixed' || kind === 'percent'
   // Das Schema verlangt fuer 'fixed' einen Betrag und fuer 'percent' einen
   // Prozentwert. Ohne diese Pruefung liefe man in einen Datenbankfehler statt
   // in einen verstaendlichen Hinweis.
-  const invalid =
-    needsValue && (value === null || (kind === 'percent' && value > 100))
+  const invalid = needsValue && value === null
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -128,7 +127,7 @@ export default function StepSheet({ open, onClose, step }: Props) {
               <p className="mt-1.5 text-[12px] text-red-500">
                 {kind === 'percent'
                   ? 'Bitte einen Anteil zwischen 0 und 100 eintragen.'
-                  : 'Bitte einen Betrag eintragen.'}
+                  : 'Bitte eindeutig eingeben, z. B. 1.234,50'}
               </p>
             )}
           </>

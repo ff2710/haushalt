@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import BottomSheet from '../ui/BottomSheet'
 import { TrashIcon } from '../ui/Icon'
 import { usePersonal } from '../../context/PersonalContext'
-import { parseAmount } from '../../lib/amount'
+import { parseEuroInput, isBadEuroInput } from '../../lib/amount'
 import type { PfVariableEstimate } from '../../types'
 
 interface Props {
@@ -27,8 +27,7 @@ export default function EstimateSheet({ open, onClose, estimate }: Props) {
     setBusy(false)
   }, [open, estimate])
 
-  const parsed = parseAmount(amountRaw)
-  const amount = parsed === null ? null : Math.abs(parsed)
+  const amount = parseEuroInput(amountRaw, { allowZero: true })
   const valid = !!name.trim() && amount !== null
 
   const submit = async (e: FormEvent) => {
@@ -80,6 +79,9 @@ export default function EstimateSheet({ open, onClose, estimate }: Props) {
           placeholder="0,00"
           className={field}
         />
+        {isBadEuroInput(amountRaw, { allowZero: true }) && (
+          <p role="alert" className="mt-1.5 text-[12px] text-red-600">Bitte eindeutig eingeben, z. B. 1.234,50</p>
+        )}
 
         <button
           type="submit"

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import BottomSheet from '../ui/BottomSheet'
 import { usePersonal } from '../../context/PersonalContext'
-import { parseAmount } from '../../lib/amount'
+import { parseEuroInput, isBadEuroInput } from '../../lib/amount'
 import { formatMoney } from '../../lib/utils'
 import type { PfCategory } from '../../types'
 
@@ -32,12 +32,10 @@ export default function BudgetSheet({ open, onClose, category }: Props) {
     setBusy(false)
   }, [open, category])
 
-  const parsed = parseAmount(amountRaw)
-  const empty = amountRaw.trim() === ''
-  const budget = empty || parsed === null ? null : Math.abs(parsed)
+  const budget = parseEuroInput(amountRaw)
   // Ein Budget von 0 waere sofort ueberschritten und damit sinnlos — leer
   // lassen heisst "kein Budget".
-  const invalid = !empty && (parsed === null || Math.abs(parsed) === 0)
+  const invalid = isBadEuroInput(amountRaw)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()

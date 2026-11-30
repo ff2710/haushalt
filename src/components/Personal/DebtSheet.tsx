@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import BottomSheet from '../ui/BottomSheet'
 import { TrashIcon } from '../ui/Icon'
 import { usePersonal } from '../../context/PersonalContext'
-import { parseAmount } from '../../lib/amount'
+import { parseEuroInput, isBadEuroInput } from '../../lib/amount'
 import { formatMoney } from '../../lib/utils'
 import type { PfDebt } from '../../types'
 
@@ -35,19 +35,16 @@ export default function DebtSheet({ open, onClose, debt }: Props) {
     setBusy(false)
   }, [open, debt])
 
-  const num = (raw: string) => {
-    const p = parseAmount(raw)
-    return p === null ? null : Math.abs(p)
-  }
-  const initial = num(initialRaw)
-  const paid = paidRaw.trim() === '' ? 0 : num(paidRaw)
-  const rate = rateRaw.trim() === '' ? null : num(rateRaw)
+  const initial = parseEuroInput(initialRaw)
+  const paid = paidRaw.trim() === '' ? 0 : parseEuroInput(paidRaw, { allowZero: true })
+  const rate = parseEuroInput(rateRaw, { allowZero: true })
+  const rateInvalid = isBadEuroInput(rateRaw, { allowZero: true })
 
   // Beide Regeln stehen so auch in der Datenbank. Hier vorab gemeldet, damit
   // man einen Satz liest statt eines Fehlercodes.
-  const initialInvalid = initial === null || initial === 0
+  const initialInvalid = initial === null
   const paidInvalid = paid === null || (initial !== null && paid > initial)
-  const valid = !!creditor.trim() && !initialInvalid && !paidInvalid
+  const valid = !!creditor.trim() && !initialInvalid && !paidInvalid && !rateInvalid
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -124,7 +121,9 @@ export default function DebtSheet({ open, onClose, debt }: Props) {
         />
         {paidInvalid ? (
           <p className="mt-1.5 text-[12px] text-red-500">
-            Es lässt sich nicht mehr tilgen, als aufgenommen wurde.
+            {paid === null
+              ? 'Bitte eindeutig eingeben, z. B. 1.234,50'
+              : 'Es lässt sich nicht mehr tilgen, als aufgenommen wurde.'}
           </p>
         ) : (
           rest !== null && (
@@ -144,6 +143,9 @@ export default function DebtSheet({ open, onClose, debt }: Props) {
           placeholder="z. B. 150"
           className={field}
         />
+        {rateInvalid && (
+          <p role="alert" className="mt-1.5 text-[12px] text-red-600">Bitte eindeutig eingeben, z. B. 1.234,50</p>
+        )}
 
         <label className="mt-4 block text-[13px] font-medium text-zinc-500">
           Notiz <span className="text-zinc-400">(optional)</span>

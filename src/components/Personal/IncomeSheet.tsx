@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import BottomSheet from '../ui/BottomSheet'
 import { TrashIcon } from '../ui/Icon'
 import { usePersonal } from '../../context/PersonalContext'
-import { parseAmount } from '../../lib/amount'
+import { parseEuroInput, isBadEuroInput } from '../../lib/amount'
 import { todayISO } from '../../lib/utils'
 import type { PfRecurringIncome } from '../../types'
 
@@ -34,11 +34,10 @@ export default function IncomeSheet({ open, onClose, income }: Props) {
     setBusy(false)
   }, [open, income])
 
-  const parsed = parseAmount(amountRaw)
-  const amount = parsed === null ? null : Math.abs(parsed)
+  const amount = parseEuroInput(amountRaw)
   // Ein Ende vor dem Start würde die Einnahme dauerhaft unwirksam machen.
   const rangeOk = !endMonth || !startMonth || endMonth >= startMonth
-  const valid = !!name.trim() && amount !== null && amount > 0 && !!startMonth && rangeOk
+  const valid = !!name.trim() && amount !== null && !!startMonth && rangeOk
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -99,6 +98,9 @@ export default function IncomeSheet({ open, onClose, income }: Props) {
           placeholder="0,00"
           className={field}
         />
+        {isBadEuroInput(amountRaw) && (
+          <p role="alert" className="mt-1.5 text-[12px] text-red-600">Bitte eindeutig eingeben, z. B. 1.234,50</p>
+        )}
 
         <label className="mt-4 block text-[13px] font-medium text-zinc-500">Ab Monat</label>
         <input type="month" value={startMonth} onChange={(e) => setStart(e.target.value)} className={field} />

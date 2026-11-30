@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import BottomSheet from '../ui/BottomSheet'
 import { TrashIcon } from '../ui/Icon'
 import { usePersonal } from '../../context/PersonalContext'
-import { parseAmount } from '../../lib/amount'
+import { parseEuroInput, isBadEuroInput } from '../../lib/amount'
 import { monthlyContribution } from '../../lib/forecast'
 import { formatMoney, todayISO } from '../../lib/utils'
 import type { PfCadence, PfFixedCost } from '../../types'
@@ -47,10 +47,9 @@ export default function FixedCostSheet({ open, onClose, fixedCost }: Props) {
     setBusy(false)
   }, [open, fixedCost])
 
-  const parsed = parseAmount(amountRaw)
-  const amount = parsed === null ? null : Math.abs(parsed)
+  const amount = parseEuroInput(amountRaw)
   const needsDue = cadence !== 'monthly'
-  const valid = !!name.trim() && amount !== null && amount > 0 && (!needsDue || !!dueMonth)
+  const valid = !!name.trim() && amount !== null && (!needsDue || !!dueMonth)
 
   // Live-Vorschau: was steuert der Posten diesen Monat zur Prognose bei?
   const preview =
@@ -127,6 +126,9 @@ export default function FixedCostSheet({ open, onClose, fixedCost }: Props) {
           placeholder="0,00"
           className={field}
         />
+        {isBadEuroInput(amountRaw) && (
+          <p role="alert" className="mt-1.5 text-[12px] text-red-600">Bitte eindeutig eingeben, z. B. 1.234,50</p>
+        )}
 
         <label className="mt-4 block text-[13px] font-medium text-zinc-500">Rhythmus</label>
         <div className="mt-1.5 flex flex-wrap gap-2">
