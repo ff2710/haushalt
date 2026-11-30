@@ -373,15 +373,16 @@ export function carriedFrom(
 
 export interface CloseSummary {
   free: number
-  carried: number
-  /** Aus diesem Monat uebrig: frei minus Mitgebrachtes. */
+  /** Was schon vor dem Monat da war. null = unbekannt (kein frueherer Stand). */
+  carried: number | null
+  /** Seit dem frueheren Stand uebrig: frei minus Mitgebrachtes. */
   fromMonth: number
   plannedBuffer: number
   /** Hoechstens so viel kann in einen Spartopf. */
   bookable: number
 }
 
-export function closeSummary(free: number, carried: number, plannedBuffer: number): CloseSummary {
+export function closeSummary(free: number, carried: number | null, plannedBuffer: number): CloseSummary {
   const fromMonth = cents(free) - cents(carried)
   return {
     free,
@@ -390,6 +391,16 @@ export function closeSummary(free: number, carried: number, plannedBuffer: numbe
     plannedBuffer,
     bookable: euro(Math.max(0, Math.min(fromMonth, cents(free)))),
   }
+}
+
+/** Der juengste spaetere Monat mit Abschluss. Solange es ihn gibt, bleibt
+ *  `month` wie er ist: spaetere Abschluesse bauen darauf auf. */
+export function laterClose(
+  plans: { year_month: string; close_date: string | null }[], month: string,
+): string | null {
+  return plans
+    .filter((p) => p.year_month > month && p.close_date)
+    .reduce<string | null>((a, p) => (a && a > p.year_month ? a : p.year_month), null)
 }
 
 // ── Vorschlag fuer einen Monat ──────────────────────────────────────────────

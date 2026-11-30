@@ -5,7 +5,9 @@ import { useState } from 'react'
 import { usePlan } from '../../context/PlanContext'
 import { usePersonal } from '../../context/PersonalContext'
 import type { MonthView } from '../../lib/planView'
-import { shiftMonth } from '../../lib/plan'
+import { lastDay, laterClose, shiftMonth } from '../../lib/plan'
+import { parseEuroInput } from '../../lib/amount'
+import { AmountRow } from '../ui/Fields'
 import { dayText, monthName, signedMoney } from '../../lib/planText'
 import { formatMoney, todayISO } from '../../lib/utils'
 import Sheet from '../ui/Sheet'
@@ -20,16 +22,41 @@ interface Props {
 }
 
 export default function CloseSheet({ view, onRecheck, onClose }: Props) {
-  const { saveClose, bookClose, undoClose } = usePlan()
+  const { plans, saveClose, bookClose, undoClose } = usePlan()
   const { pots, txError } = usePersonal()
   const [busy, setBusy] = useState(false)
   const [askReopen, setAskReopen] = useState(false)
-  const { plan, close, month } = view
-  if (!plan || !close) return null
+  // Nur beim allerersten Abschluss: wie viel davon in den Topf soll.
+  const [ownText, setOwnText] = useState('')
+  const { plan, close, carriedMonth, month } = view
+  if (!plan || !close) {
+    return (
+      <Sheet title={`${monthName(month)} abschließen`} size="large" onClose={onClose}>
+        <p role="status" className="py-8 text-center text-subhead text-label2">Der Stand wird geladen …</p>
+      </Sheet>
+    )
+  }
 
   const closed = plan.close_date !== null
   const bookedPot = pots.find((p) => p.id === plan.close_pot_id)
   const booked = plan.close_pot_amount !== null
+  // Spaetere Abschluesse bauen auf diesem auf — dann ist er nur noch zum Lesen.
+  const later = laterClose(plans, month)
+  // Ohne frueheren Stand weiss niemand, was schon vorher auf dem Konto lag.
+  const unknown = close.carried === null
+  const ownAmount = parseEuroInput(ownText)
+  const ownTooHigh = ownAmount !== null && ownAmount > close.bookable
+  const amount = unknown ? (ownAmount !== null && !ownTooHigh ? ownAmount : 0) : close.bookable
+  const directly = carriedMonth === shiftMonth(month, -1)
+  const headline = unknown
+    ? 'Frei auf dem Konto'
+    : close.fromMonth < 0
+      ? directly || !carriedMonth
+        ? `Im ${monthName(month)} mehr ausgegeben`
+        : `Seit Ende ${monthName(carriedMonth)} mehr ausgegeben`
+      : directly || !carriedMonth
+        ? `Vom ${monthName(month)} übrig`
+        : `Seit Ende ${monthName(carriedMonth)} übrig`
 
   const run = async (action: () => Promise<boolean>) => {
     if (busy) return
@@ -53,34 +80,45 @@ export default function CloseSheet({ view, onRecheck, onClose }: Props) {
           : {
               label: 'Abschließen',
               keepOpen: true,
-              disabled: busy || txError,
-              onConfirm: () => run(() => saveClose(plan.id, todayISO(), close.free, close.carried)),
+              disabled: busy || txError || later !== null,
+              onConfirm: () =>
+                run(() => saveClose(plan.id, todayISO(), close.free, close.carried, plan.checked_at)),
             }
       }
     >
       <div className="space-y-6 pt-2">
         <section className="rounded-2xl bg-surface p-5 text-center" aria-live="polite">
-          <p className="text-footnote text-label2">
-            {close.fromMonth >= 0 ? `Vom ${monthName(month)} übrig` : `Im ${monthName(month)} mehr ausgegeben`}
-          </p>
+          <p className="text-footnote text-label2">{headline}</p>
           <p className={`mt-1 text-amount font-bold tabular-nums tracking-tight ${close.fromMonth < 0 ? 'text-negative' : 'text-positive'}`}>
             {signedMoney(close.fromMonth)}
           </p>
-          <p className="text-subhead text-label2">Geplanter Puffer: {signedMoney(close.plannedBuffer)}</p>
+          <p className="text-subhead text-label2">Puffer laut Plan: {signedMoney(close.plannedBuffer)}</p>
         </section>
 
-        <Group>
-          <Row title="Frei auf dem Konto" value={signedMoney(close.free)} valueClass="text-label" />
-          {close.carried !== 0 && (
-            <Row title={`davon aus ${monthName(shiftMonth(month, -1))}`} value={signedMoney(close.carried)} />
-          )}
-        </Group>
+        {!unknown && close.carried !== 0 && (
+          <Group>
+            <Row title="Frei auf dem Konto" value={signedMoney(close.free)} valueClass="text-label" />
+            <Row
+              title={carriedMonth ? `davon schon Ende ${monthName(carriedMonth)} da` : 'davon schon vorher da'}
+              value={signedMoney(close.carried as number)}
+            />
+          </Group>
+        )}
 
-        {!closed && (
+        {later && (
+          <p className="px-4 text-footnote text-label2">
+            {monthName(later)} ist schon abgeschlossen und baut hierauf auf. Zum Ändern zuerst
+            dessen Abschluss zurücknehmen.
+          </p>
+        )}
+
+        {!closed && !later && (
           <>
             <p className="px-4 text-footnote text-label2">
               Gerechnet mit dem Stand vom {dayText(plan.check_date as string)}. Nicht Ausgegebenes aus den
-              Prioritäten zählt als übrig. Nach „Abschließen“ kannst du es in einen Spartopf legen.
+              Prioritäten zählt als übrig.
+              {todayISO() <= lastDay(month) && ' Was heute noch abgeht, fehlt im Abschluss.'}
+              {pots.length > 0 && ' Nach „Abschließen“ kannst du etwas in einen Spartopf legen.'}
             </p>
             <Group>
               <Row title="Kontostand oder Haken ändern" titleClass="text-tint" onClick={onRecheck} />
@@ -91,36 +129,50 @@ export default function CloseSheet({ view, onRecheck, onClose }: Props) {
         {closed && booked && (
           <Group header="Gebucht">
             <Row title={bookedPot?.name ?? 'Spartopf'} value={formatMoney(Number(plan.close_pot_amount))} valueClass="text-label" />
-            <Row
-              title="Zurück aufs Konto"
-              titleClass="text-tint"
-              onClick={() => void run(() => undoClose(plan.id, false))}
-            />
+            {!later && (
+              <Row
+                title="Zurück aufs Konto"
+                titleClass="text-tint"
+                onClick={() => void run(() => undoClose(plan.id, false))}
+              />
+            )}
           </Group>
         )}
 
-        {closed && !booked && close.bookable > 0 && pots.length > 0 && (
+        {closed && !later && !booked && close.bookable > 0 && pots.length > 0 && (
           <Group
             header="In einen Spartopf legen"
-            footer={`Ohne Auswahl bleibt alles auf dem Konto. Der Topfstand steigt um ${formatMoney(close.bookable)}; das Geld überweist du selbst.`}
+            footer={
+              unknown
+                ? 'Beim ersten Abschluss weiß die App nicht, was schon vorher auf dem Konto war. Trag selbst ein, wie viel in den Topf soll. Ohne Eintrag bleibt alles auf dem Konto.'
+                : `Ohne Auswahl bleibt alles auf dem Konto. Der Topfstand steigt um ${formatMoney(close.bookable)}; das Geld überweist du selbst.`
+            }
           >
+            {unknown && (
+              <AmountRow
+                label="Betrag"
+                value={ownText}
+                onChange={setOwnText}
+                error={ownTooHigh ? `Höchstens ${formatMoney(close.bookable)}` : null}
+              />
+            )}
             {pots.map((pot) => (
               <Row
                 key={pot.id}
                 title={pot.name}
                 value={formatMoney(Number(pot.current_amount))}
-                chevron
-                onClick={() => void run(() => bookClose(plan.id, pot.id, close.bookable))}
+                chevron={amount > 0}
+                onClick={amount > 0 ? () => void run(() => bookClose(plan.id, pot.id, amount)) : undefined}
               />
             ))}
           </Group>
         )}
 
-        {closed && !booked && (close.bookable <= 0 || pots.length === 0) && (
+        {closed && !later && !booked && (close.bookable <= 0 || pots.length === 0) && (
           <p className="px-4 text-footnote text-label2">Der Stand bleibt, wie er ist.</p>
         )}
 
-        {closed && (
+        {closed && !later && (
           <Group>
             <button type="button" onClick={() => setAskReopen(true)} className="min-h-[2.75rem] w-full text-body text-negative active:bg-fill/15">
               Abschluss zurücknehmen

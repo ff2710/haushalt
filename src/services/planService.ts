@@ -66,14 +66,13 @@ export const finishProject = (itemId: string, done: boolean, actual: number | nu
     p_item: itemId, p_done: done, p_actual: actual, p_book_pot: bookPot,
   })
 
-/** Abschluss festhalten. Nur, solange nichts in einen Topf gebucht ist. */
-export const saveClose = (planId: string, date: string, free: number, carried: number) =>
-  supabase
-    .from(TABLE.PF_MONTHLY_PLAN)
-    .update({ close_date: date, close_free: free, close_carried: carried })
-    .eq('id', planId)
-    .is('close_pot_amount', null)
-    .select('id')
+/** Abschluss festhalten. `checkedAt`: der Kontostand, mit dem gerechnet wurde. */
+export const saveClose = (
+  planId: string, date: string, free: number, carried: number | null, checkedAt: string | null,
+) =>
+  supabase.rpc('pf_save_close', {
+    p_plan: planId, p_date: date, p_free: free, p_carried: carried, p_checked_at: checkedAt,
+  })
 
 export const bookClose = (planId: string, potId: string, amount: number) =>
   supabase.rpc('pf_book_close', { p_plan: planId, p_pot: potId, p_amount: amount })

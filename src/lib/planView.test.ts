@@ -1,5 +1,6 @@
 // Zusammenspiel von Plan, Kontostand und Buchungen. Betraege erfunden.
 import { describe, expect, it } from 'vitest'
+import { laterClose } from './plan'
 import { monthView } from './planView'
 import type { PfCategory, PfPlan, PfPlanItem, PfPlanItemKind, PfTransaction } from '../types'
 
@@ -79,7 +80,7 @@ describe('Abschlusszahlen', () => {
 
   it('gibt es erst mit dem Stand vom Monatsletzten', () => {
     expect(view(items).close).toBeNull()
-    expect(view(items, [], endCheck).close).toMatchObject({ free: 460, carried: 0, fromMonth: 460 })
+    expect(view(items, [], endCheck).close).toMatchObject({ free: 460, carried: null, fromMonth: 460 })
   })
   it('zieht ab, was aus dem Vormonat liegen geblieben ist', () => {
     const feb = plan('2027-02', { close_date: '2027-02-28', close_free: 200, close_pot_amount: 50 })
@@ -89,5 +90,37 @@ describe('Abschlusszahlen', () => {
   it('bleibt nach dem Abschluss bei den festgehaltenen Zahlen', () => {
     const done = { ...endCheck, close_date: '2027-04-01', close_free: 90, close_carried: 10 }
     expect(view(items, [], done).close).toMatchObject({ free: 90, fromMonth: 80 })
+  })
+  it('ueberspringt Monate ohne Endstand und merkt sich die Quelle', () => {
+    const jan = plan('2027-01', { close_date: '2027-01-31', close_free: 200 })
+    const feb = plan('2027-02')
+    const v = monthView('2027-03', [jan, feb, endCheck], items, [], cats)
+    expect(v.close).toMatchObject({ carried: 200, fromMonth: 260, bookable: 260 })
+    expect(v.carriedMonth).toBe('2027-01')
+  })
+  it('nimmt den Endstand eines nie abgeschlossenen Monats', () => {
+    const feb = plan('2027-02', {
+      check_date: '2027-02-28', checked_at: '2027-02-28T20:00:00+00:00',
+      check_accounts: [{ account_id: 'g', name: 'Giro', amount: 100, is_credit: false }],
+    })
+    const v = monthView('2027-03', [feb, endCheck], items, [], cats)
+    expect(v.close).toMatchObject({ carried: 100, fromMonth: 360 })
+    expect(v.carriedMonth).toBe('2027-02')
+  })
+  it('rechnet ueber drei Monate mit Topfbuchung nichts doppelt', () => {
+    const jan = plan('2027-01', { close_date: '2027-01-31', close_free: 200, close_pot_amount: 200 })
+    const feb = plan('2027-02', { close_date: '2027-02-28', close_free: 250, close_carried: 0, close_pot_amount: 150 })
+    const v = monthView('2027-03', [jan, feb, endCheck], items, [], cats)
+    expect(v.close).toMatchObject({ carried: 100, fromMonth: 360 })
+  })
+  it('sperrt fruehere Monate, sobald ein spaeterer abgeschlossen ist', () => {
+    const all = [
+      plan('2027-01'),
+      plan('2027-02', { close_date: '2027-02-28' }),
+      plan('2027-03', { close_date: '2027-03-31' }),
+    ]
+    expect(laterClose(all, '2027-01')).toBe('2027-03')
+    expect(laterClose(all, '2027-02')).toBe('2027-03')
+    expect(laterClose(all, '2027-03')).toBeNull()
   })
 })

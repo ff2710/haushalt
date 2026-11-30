@@ -248,6 +248,12 @@ begin
     raise exception 'project_booked' using errcode = 'check_violation';
   end if;
 
+  -- Erst alle Zuordnungen loesen: sonst scheitert ein Tausch zwischen zwei
+  -- Bereichen am Index "ein Bereich je Kategorie". Das Speichern darunter setzt
+  -- sie neu.
+  update public.pf_plan_items set category_id = null
+   where plan_id = v_plan and kind = 'area';
+
   insert into public.pf_plan_items as t (
     id, plan_id, kind, name, amount, day, day_prev_month, group_name, one_off,
     category_id, parent_id, pot_id, pot_amount, planned_date,
@@ -352,6 +358,12 @@ as $$
 declare
   v_row record;
 begin
+  -- Ein Abschluss haelt den Stand fest; ein neuer Kontostand darunter wuerde
+  -- ihm widersprechen.
+  if exists (select 1 from public.pf_monthly_plan where id = p_plan and close_date is not null) then
+    raise exception 'month_closed' using errcode = 'check_violation';
+  end if;
+
   update public.pf_monthly_plan
      set check_date = p_date, checked_at = now(),
          check_accounts = p_accounts, check_early = p_early
@@ -373,6 +385,42 @@ begin
   end loop;
 end $$;
 
+-- Abschluesse bauen aufeinander auf: jeder merkt sich, was aus dem vorigen auf
+-- dem Konto lag. Ist ein spaeterer Monat abgeschlossen, bleibt der fruehere wie
+-- er ist — sonst liesse sich dasselbe Geld zweimal in einen Topf buchen.
+create or replace function public.pf_require_latest_close(p_plan uuid)
+returns void
+language plpgsql security invoker set search_path = public
+as $$
+begin
+  if exists (
+    select 1 from public.pf_monthly_plan p
+      join public.pf_monthly_plan later
+        on later.owner_id = p.owner_id and later.year_month > p.year_month
+     where p.id = p_plan and later.close_date is not null
+  ) then
+    raise exception 'close_later' using errcode = 'check_violation';
+  end if;
+end $$;
+
+-- Abschluss festhalten. p_checked_at: der Kontostand, mit dem gerechnet wurde;
+-- wurde inzwischen ein anderer gespeichert, gelten die Zahlen nicht mehr.
+create or replace function public.pf_save_close(
+  p_plan uuid, p_date date, p_free numeric, p_carried numeric, p_checked_at timestamptz
+) returns void
+language plpgsql security invoker set search_path = public
+as $$
+begin
+  perform public.pf_require_latest_close(p_plan);
+  update public.pf_monthly_plan
+     set close_date = p_date, close_free = p_free, close_carried = p_carried
+   where id = p_plan and close_date is null and close_pot_amount is null
+     and checked_at is not distinct from p_checked_at;
+  if not found then
+    raise exception 'plan_changed' using errcode = 'check_violation';
+  end if;
+end $$;
+
 -- Uebrig Gebliebenes in einen Spartopf. Nur einmal je Abschluss, nie mehr als
 -- beim Abschluss frei war.
 create or replace function public.pf_book_close(p_plan uuid, p_pot uuid, p_amount numeric)
@@ -380,6 +428,7 @@ returns void
 language plpgsql security invoker set search_path = public
 as $$
 begin
+  perform public.pf_require_latest_close(p_plan);
   update public.pf_monthly_plan
      set close_pot_id = p_pot, close_pot_amount = p_amount
    where id = p_plan and close_date is not null and close_pot_amount is null
@@ -409,6 +458,7 @@ begin
   if not found then
     raise exception 'Plan nicht gefunden' using errcode = 'no_data_found';
   end if;
+  perform public.pf_require_latest_close(p_plan);
 
   if v_plan.close_pot_amount is not null and v_plan.close_pot_id is not null then
     update public.pf_pots
@@ -432,10 +482,14 @@ revoke execute on function public.pf_finish_project(uuid, boolean, numeric, bool
 revoke execute on function public.pf_save_check(uuid, date, jsonb, jsonb, jsonb, jsonb) from public, anon;
 revoke execute on function public.pf_book_close(uuid, uuid, numeric) from public, anon;
 revoke execute on function public.pf_undo_close(uuid, boolean) from public, anon;
+revoke execute on function public.pf_require_latest_close(uuid) from public, anon;
+revoke execute on function public.pf_save_close(uuid, date, numeric, numeric, timestamptz) from public, anon;
 grant execute on function public.pf_save_plan(text, integer, jsonb, jsonb, numeric, numeric) to authenticated;
 grant execute on function public.pf_finish_project(uuid, boolean, numeric, boolean) to authenticated;
 grant execute on function public.pf_save_check(uuid, date, jsonb, jsonb, jsonb, jsonb) to authenticated;
 grant execute on function public.pf_book_close(uuid, uuid, numeric) to authenticated;
 grant execute on function public.pf_undo_close(uuid, boolean) to authenticated;
+grant execute on function public.pf_require_latest_close(uuid) to authenticated;
+grant execute on function public.pf_save_close(uuid, date, numeric, numeric, timestamptz) to authenticated;
 
 commit;

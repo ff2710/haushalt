@@ -262,10 +262,14 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
 
         {debitItems.length > 0 && <Group header="Schon abgebucht">{debitItems.map((i) => itemRow(i))}</Group>}
 
-        {!closing && (areas.length > 0 || projects.length > 0) && (
+        {(projects.length > 0 || (!closing && areas.length > 0)) && (
           <Group
-            header="Prioritäten: erledigt"
-            footer="Bis zum Monatsende bleibt reserviert, was nicht abgehakt oder gebucht ist. Nimmst du ein Vorhaben zurück, geht sein Abzug zurück in den Spartopf."
+            header={closing ? 'Vorhaben: schon erledigt?' : 'Prioritäten: erledigt'}
+            footer={
+              closing
+                ? 'Offene Vorhaben schlägt die App im nächsten Plan wieder vor. Ist der schon angelegt, lösch sie dort bei Bedarf.'
+                : 'Bis zum Monatsende bleibt reserviert, was nicht abgehakt oder gebucht ist. Nimmst du ein Vorhaben zurück, geht sein Abzug zurück in den Spartopf.'
+            }
           >
             {projects.map((p) =>
               itemRow(
@@ -276,7 +280,7 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
                 needsOverview(p),
               ),
             )}
-            {areas.map((a) => itemRow(a, 'Betrag aufgebraucht'))}
+            {!closing && areas.map((a) => itemRow(a, 'Betrag aufgebraucht'))}
           </Group>
         )}
         {!closing && <p className="px-4 text-footnote text-label2">Die Haken bleiben für {monthName(month)} gespeichert.</p>}

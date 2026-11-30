@@ -4,12 +4,12 @@
 // Kontostand — was noch geht), dann was ansteht, dann der Plan als Rechnung
 // und die Lebensbereiche. Alles andere liegt unter "Mehr".
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { usePlan } from '../../context/PlanContext'
 import { usePersonal } from '../../context/PersonalContext'
 import { usePlanMonth } from './usePlanMonth'
 import {
-  areaState, canClose, daysInMonth, fixedPaidByArea, netAmount, offerNextMonth, shiftMonth,
+  areaState, canClose, daysInMonth, fixedPaidByArea, laterClose, netAmount, offerNextMonth, shiftMonth,
 } from '../../lib/plan'
 import type { MonthView } from '../../lib/planView'
 import { dayText, monthName, signedMoney } from '../../lib/planText'
@@ -106,9 +106,14 @@ export default function PlanHome() {
         today={today}
         offerNext={month === current && offerNextMonth(today, hasPlan(next))}
         onArea={setAreaId}
-        onCheck={month === current ? () => setChecking({ month, mode: 'check' }) : undefined}
+        onCheck={
+          month === current && !view.plan.close_date
+            ? () => setChecking({ month, mode: 'check' })
+            : undefined
+        }
         onClose={
-          view.plan && (view.plan.close_date || canClose(month, today))
+          // Nach einem spaeteren Abschluss laesst sich nichts mehr nachtragen.
+          view.plan && (view.plan.close_date || (canClose(month, today) && !laterClose(plans, month)))
             ? () => (view.plan!.close_date ? setClosing(month) : setChecking({ month, mode: 'close' }))
             : undefined
         }
@@ -116,7 +121,8 @@ export default function PlanHome() {
         // gefuehrt hat; wer nie welche eintraegt, sieht das nicht.
         closePrevious={
           month === current && Number(today.slice(8, 10)) <= 10 &&
-          previous.plan?.check_date && !previous.plan.close_date
+          previous.plan?.check_date && !previous.plan.close_date &&
+          !laterClose(plans, previous.month)
             ? { month: previous.month, onClick: () => setChecking({ month: previous.month, mode: 'close' }) }
             : undefined
         }
@@ -157,24 +163,33 @@ export default function PlanHome() {
         )}
       </SheetHost>
 
+      {/* Die Sheets haengen an ihrem gemerkten Monat, nicht an der Ansicht. */}
       <SheetHost open={checking !== null}>
         {checking && (
-          <CheckSheet
-            view={checking.month === view.month ? view : previous}
-            mode={checking.mode}
-            onSaved={() => { if (checking.mode === 'close') setClosing(checking.month) }}
-            onClose={() => setChecking(null)}
-          />
+          <ForMonth month={checking.month}>
+            {(v) => (
+              <CheckSheet
+                view={v}
+                mode={checking.mode}
+                onSaved={() => { if (checking.mode === 'close') setClosing(checking.month) }}
+                onClose={() => setChecking(null)}
+              />
+            )}
+          </ForMonth>
         )}
       </SheetHost>
 
       <SheetHost open={closing !== null}>
         {closing && (
-          <CloseSheet
-            view={closing === view.month ? view : previous}
-            onRecheck={() => { setChecking({ month: closing, mode: 'close' }); setClosing(null) }}
-            onClose={() => setClosing(null)}
-          />
+          <ForMonth month={closing}>
+            {(v) => (
+              <CloseSheet
+                view={v}
+                onRecheck={() => { setChecking({ month: closing, mode: 'close' }); setClosing(null) }}
+                onClose={() => setClosing(null)}
+              />
+            )}
+          </ForMonth>
         )}
       </SheetHost>
 
@@ -191,6 +206,10 @@ export default function PlanHome() {
       </SheetHost>
     </>
   )
+}
+
+function ForMonth({ month, children }: { month: string; children: (view: MonthView) => ReactNode }) {
+  return <>{children(usePlanMonth(month))}</>
 }
 
 function Overview({
@@ -238,7 +257,7 @@ function Overview({
         </p>
 
         {/* Nur mit Kontostand. Ohne Eintrag steht hier nichts ausser dem Knopf. */}
-        {onCheck && check && plan?.check_date && (
+        {month === today.slice(0, 7) && check && plan?.check_date && (
           <div className="mt-4 border-t border-sep pt-4">
             {txError ? (
               <p className="text-footnote text-negative">

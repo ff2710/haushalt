@@ -51,22 +51,21 @@ export interface MonthView {
   /** Abschlusszahlen: festgehalten, wenn abgeschlossen; sonst berechnet, sobald
    *  der Stand vom Monatsletzten eingetragen ist. */
   close: CloseSummary | null
+  /** Der fruehere Monat, aus dessen Endstand das Mitgebrachte stammt. */
+  carriedMonth: string | null
 }
 
-export function monthView(
-  month: string,
-  plans: PfPlan[],
-  allItems: PfPlanItem[],
-  transactions: PfTransaction[],
-  categories: PfCategory[],
-  incomeTemplates: PfRecurringIncome[] = [],
-): MonthView {
+type Input = [PfPlanItem[], PfTransaction[], PfCategory[], PfRecurringIncome[]]
+
+/** Kontostand-Rechnung eines Monats, laufend und (mit dem Stand vom
+ *  Monatsletzten) als Endstand. */
+function checkOf(month: string, plans: PfPlan[], ...[allItems, transactions, categories, templates]: Input) {
   const planOf = (m: string) => plans.find((p) => p.year_month === m) ?? null
   const itemsOf = (p: PfPlan | null) => (p ? allItems.filter((i) => i.plan_id === p.id) : [])
   const plan = planOf(month)
   const items = itemsOf(plan).sort((a, b) => a.position - b.position)
   const next = planOf(shiftMonth(month, 1))
-  const early = earlyIncomes(month, items, next ? itemsOf(next) : null, incomeTemplates)
+  const early = earlyIncomes(month, items, next ? itemsOf(next) : null, templates)
 
   let check: CheckResult | null = null
   let atEnd: CheckResult | null = null
@@ -88,13 +87,47 @@ export function monthView(
     check = computeCheck(input)
     if (date === lastDay(month)) atEnd = computeCheck({ ...input, releasePriorities: true })
   }
+  return { plan, items, early, check, atEnd }
+}
+
+/** Was am Ende des juengsten frueheren Monats mit bekanntem Endstand frei war —
+ *  abzueglich dessen, was davon in einen Spartopf ging. Monate ohne Abschluss
+ *  und ohne Stand vom Monatsletzten werden uebersprungen. */
+function carriedBefore(month: string, plans: PfPlan[], ...input: Input) {
+  const earlier = plans
+    .filter((p) => p.year_month < month)
+    .sort((a, b) => b.year_month.localeCompare(a.year_month))
+  for (const p of earlier) {
+    if (p.close_date && p.close_free !== null) return { month: p.year_month, amount: carriedFrom(p) }
+    if (p.check_date !== lastDay(p.year_month)) continue
+    const { atEnd } = checkOf(p.year_month, plans, ...input)
+    if (atEnd) return { month: p.year_month, amount: atEnd.free }
+  }
+  return null
+}
+
+export function monthView(
+  month: string,
+  plans: PfPlan[],
+  allItems: PfPlanItem[],
+  transactions: PfTransaction[],
+  categories: PfCategory[],
+  incomeTemplates: PfRecurringIncome[] = [],
+): MonthView {
+  const input: Input = [allItems, transactions, categories, incomeTemplates]
+  const { plan, items, early, check, atEnd } = checkOf(month, plans, ...input)
 
   const totals = planTotals(items)
+  const basis = plan && (plan.close_date || atEnd) ? carriedBefore(month, plans, ...input) : null
   const close =
     plan && plan.close_date && plan.close_free !== null
-      ? closeSummary(Number(plan.close_free), Number(plan.close_carried ?? 0), totals.buffer)
+      ? closeSummary(
+          Number(plan.close_free),
+          plan.close_carried === null ? null : Number(plan.close_carried),
+          totals.buffer,
+        )
       : atEnd
-        ? closeSummary(atEnd.free, carriedFrom(planOf(shiftMonth(month, -1)) ?? undefined), totals.buffer)
+        ? closeSummary(atEnd.free, basis?.amount ?? null, totals.buffer)
         : null
 
   return {
@@ -107,5 +140,6 @@ export function monthView(
     early,
     check,
     close,
+    carriedMonth: basis?.month ?? null,
   }
 }

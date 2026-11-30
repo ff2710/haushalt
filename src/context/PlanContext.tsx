@@ -31,7 +31,9 @@ interface PlanContextValue {
   savePlan: (month: string, baseRevision: number | null, drafts: PfPlanItemDraft[], dismissed: string[]) => Promise<boolean>
   saveCheck: (planId: string, payload: planService.CheckPayload) => Promise<boolean>
   finishProject: (itemId: string, done: boolean, actual: number | null, bookPot: boolean) => Promise<boolean>
-  saveClose: (planId: string, date: string, free: number, carried: number) => Promise<boolean>
+  saveClose: (
+    planId: string, date: string, free: number, carried: number | null, checkedAt: string | null,
+  ) => Promise<boolean>
   bookClose: (planId: string, potId: string, amount: number) => Promise<boolean>
   undoClose: (planId: string, reopen: boolean) => Promise<boolean>
 }
@@ -42,8 +44,14 @@ type DbError = { code?: string; message?: string } | null
 
 /** Verstaendliche Meldung zu den Regeln der Datenbankfunktionen. */
 function explain(error: DbError, fallback: string): string {
+  if (error?.message?.includes('one_area_per_category'))
+    return 'Zwei Bereiche zählen dieselbe Kategorie. Wähl bei einem eine andere.'
   if (error?.message?.includes('plan_changed') || error?.code === '23505')
-    return 'Der Plan wurde inzwischen geändert. Schließ den Editor und öffne ihn neu.'
+    return 'Der Plan wurde inzwischen geändert. Schließ das Fenster und öffne es neu.'
+  if (error?.message?.includes('close_later'))
+    return 'Ein späterer Monat ist schon abgeschlossen. Nimm zuerst dessen Abschluss zurück.'
+  if (error?.message?.includes('month_closed'))
+    return 'Der Monat ist abgeschlossen. Nimm zuerst den Abschluss zurück.'
   if (error?.message?.includes('project_booked'))
     return 'Ein Vorhaben mit Abbuchung vom Spartopf lässt sich nicht entfernen. Öffne es zuerst wieder.'
   if (error?.message?.includes('pot_too_low')) return 'Im Spartopf ist dafür nicht genug.'
@@ -191,13 +199,11 @@ export function PlanProvider({ children }: { children: ReactNode }) {
         write(() => planService.saveCheck(id, payload), 'Der Kontostand konnte nicht gespeichert werden.'),
       finishProject: (id, done, actual, bookPot) =>
         write(() => planService.finishProject(id, done, actual, bookPot), 'Das Vorhaben konnte nicht geändert werden.'),
-      saveClose: (id, date, free, carried) =>
-        write(async () => {
-          const { data, error } = await planService.saveClose(id, date, free, carried)
-          return {
-            error: error ?? (data && data.length > 0 ? null : { message: 'close_not_bookable' }),
-          }
-        }, 'Der Abschluss konnte nicht gespeichert werden.'),
+      saveClose: (id, date, free, carried, checkedAt) =>
+        write(
+          () => planService.saveClose(id, date, free, carried, checkedAt),
+          'Der Abschluss konnte nicht gespeichert werden.',
+        ),
       bookClose: (id, potId, amount) =>
         write(() => planService.bookClose(id, potId, amount), 'In den Spartopf konnte nicht gebucht werden.'),
       undoClose: (id, reopen) =>
