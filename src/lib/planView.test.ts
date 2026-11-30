@@ -69,3 +69,25 @@ describe('Monatsansicht', () => {
     expect(v.check!.free).toBe(200)
   })
 })
+
+describe('Abschlusszahlen', () => {
+  const endCheck = plan('2027-03', {
+    check_date: '2027-03-31', checked_at: '2027-03-31T20:00:00+00:00',
+    check_accounts: [{ account_id: 'g', name: 'Giro', amount: 500, is_credit: false }],
+  })
+  const items = [item('area', 300), item('fixed', 40, { settled: false })]
+
+  it('gibt es erst mit dem Stand vom Monatsletzten', () => {
+    expect(view(items).close).toBeNull()
+    expect(view(items, [], endCheck).close).toMatchObject({ free: 460, carried: 0, fromMonth: 460 })
+  })
+  it('zieht ab, was aus dem Vormonat liegen geblieben ist', () => {
+    const feb = plan('2027-02', { close_date: '2027-02-28', close_free: 200, close_pot_amount: 50 })
+    const v = monthView('2027-03', [feb, endCheck], items, [], cats)
+    expect(v.close).toMatchObject({ free: 460, carried: 150, fromMonth: 310, bookable: 310 })
+  })
+  it('bleibt nach dem Abschluss bei den festgehaltenen Zahlen', () => {
+    const done = { ...endCheck, close_date: '2027-04-01', close_free: 90, close_carried: 10 }
+    expect(view(items, [], done).close).toMatchObject({ free: 90, fromMonth: 80 })
+  })
+})

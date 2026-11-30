@@ -9,7 +9,7 @@ import { usePlan } from '../../context/PlanContext'
 import { usePersonal } from '../../context/PersonalContext'
 import { usePlanMonth } from './usePlanMonth'
 import {
-  areaState, daysInMonth, fixedPaidByArea, netAmount, offerNextMonth, shiftMonth,
+  areaState, canClose, daysInMonth, fixedPaidByArea, netAmount, offerNextMonth, shiftMonth,
 } from '../../lib/plan'
 import type { MonthView } from '../../lib/planView'
 import { dayText, monthName, signedMoney } from '../../lib/planText'
@@ -25,6 +25,7 @@ import { CalendarIcon, ChevronRightIcon } from '../ui/Icon'
 import AreaSheet from './AreaSheet'
 import PlanEditor from './PlanEditor'
 import CheckSheet from './CheckSheet'
+import CloseSheet from './CloseSheet'
 
 export default function PlanHome() {
   const { loading, status, reload, plans } = usePlan()
@@ -35,7 +36,9 @@ export default function PlanHome() {
   const [areaId, setAreaId] = useState<string | null>(null)
   const [planner, setPlanner] = useState<{ month: string; areaId?: string } | null>(null)
   const view = usePlanMonth(month)
-  const [checking, setChecking] = useState(false)
+  const previous = usePlanMonth(shiftMonth(current, -1))
+  const [checking, setChecking] = useState<{ month: string; mode: 'check' | 'close' } | null>(null)
+  const [closing, setClosing] = useState<string | null>(null)
 
   const next = shiftMonth(current, 1)
   const hasPlan = (m: string) => plans.some((p) => p.year_month === m)
@@ -103,7 +106,20 @@ export default function PlanHome() {
         today={today}
         offerNext={month === current && offerNextMonth(today, hasPlan(next))}
         onArea={setAreaId}
-        onCheck={month === current ? () => setChecking(true) : undefined}
+        onCheck={month === current ? () => setChecking({ month, mode: 'check' }) : undefined}
+        onClose={
+          view.plan && (view.plan.close_date || canClose(month, today))
+            ? () => (view.plan!.close_date ? setClosing(month) : setChecking({ month, mode: 'close' }))
+            : undefined
+        }
+        // Anfang des Monats den vorigen anbieten — nur, wer dort Kontostaende
+        // gefuehrt hat; wer nie welche eintraegt, sieht das nicht.
+        closePrevious={
+          month === current && Number(today.slice(8, 10)) <= 10 &&
+          previous.plan?.check_date && !previous.plan.close_date
+            ? { month: previous.month, onClick: () => setChecking({ month: previous.month, mode: 'close' }) }
+            : undefined
+        }
         onPlanNext={() => openPlanner(next)}
         onEdit={() => openPlanner(month)}
       />
@@ -141,8 +157,25 @@ export default function PlanHome() {
         )}
       </SheetHost>
 
-      <SheetHost open={checking && view.plan !== null}>
-        {view.plan && <CheckSheet view={view} mode="check" onClose={() => setChecking(false)} />}
+      <SheetHost open={checking !== null}>
+        {checking && (
+          <CheckSheet
+            view={checking.month === view.month ? view : previous}
+            mode={checking.mode}
+            onSaved={() => { if (checking.mode === 'close') setClosing(checking.month) }}
+            onClose={() => setChecking(null)}
+          />
+        )}
+      </SheetHost>
+
+      <SheetHost open={closing !== null}>
+        {closing && (
+          <CloseSheet
+            view={closing === view.month ? view : previous}
+            onRecheck={() => { setChecking({ month: closing, mode: 'close' }); setClosing(null) }}
+            onClose={() => setClosing(null)}
+          />
+        )}
       </SheetHost>
 
       <SheetHost open={planner !== null}>
@@ -161,7 +194,7 @@ export default function PlanHome() {
 }
 
 function Overview({
-  view, today, offerNext, onArea, onCheck, onPlanNext, onEdit,
+  view, today, offerNext, onArea, onCheck, onClose, closePrevious, onPlanNext, onEdit,
 }: {
   view: MonthView
   today: string
@@ -169,6 +202,9 @@ function Overview({
   onArea: (id: string) => void
   /** Nur im laufenden Monat. */
   onCheck?: () => void
+  /** Ab dem Monatsletzten bzw. wenn schon abgeschlossen. */
+  onClose?: () => void
+  closePrevious?: { month: string; onClick: () => void }
   onPlanNext: () => void
   onEdit: () => void
 }) {
@@ -231,6 +267,45 @@ function Overview({
           </button>
         )}
       </section>
+
+      {closePrevious && (
+        <Group>
+          <Row
+            title={`${monthName(closePrevious.month)} abschließen`}
+            titleClass="font-semibold text-tint"
+            subtitle="Was ist übrig geblieben?"
+            chevron
+            onClick={closePrevious.onClick}
+          />
+        </Group>
+      )}
+
+      {onClose && (
+        <Group>
+          {plan?.close_date && view.close ? (
+            <Row
+              title="Abgeschlossen"
+              subtitle={
+                plan.close_pot_amount !== null
+                  ? `${formatMoney(Number(plan.close_pot_amount))} im Spartopf`
+                  : 'Alles bleibt auf dem Konto'
+              }
+              value={signedMoney(view.close.fromMonth)}
+              valueClass={view.close.fromMonth < 0 ? 'font-semibold text-negative' : 'font-semibold text-positive'}
+              chevron
+              onClick={onClose}
+            />
+          ) : (
+            <Row
+              title={`${monthName(month)} abschließen`}
+              titleClass="font-semibold text-tint"
+              subtitle="Mit dem Kontostand vom Monatsende"
+              chevron
+              onClick={onClose}
+            />
+          )}
+        </Group>
+      )}
 
       {offerNext && (
         <Group>

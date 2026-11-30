@@ -3,8 +3,8 @@
 
 import type { PfCategory, PfPlan, PfPlanItem, PfRecurringIncome, PfTransaction } from '../types'
 import {
-  computeCheck, earlyIncomes, fixedPaidByArea, planTotals, plannedPerDay, shiftMonth, trackedByArea,
-  type CheckResult, type EarlyIncome, type PlanTotals,
+  carriedFrom, closeSummary, computeCheck, earlyIncomes, fixedPaidByArea, lastDay, planTotals, plannedPerDay, shiftMonth, trackedByArea,
+  type CheckResult, type CloseSummary, type EarlyIncome, type PlanTotals,
 } from './plan'
 
 /**
@@ -48,6 +48,9 @@ export interface MonthView {
   early: EarlyIncome[]
   /** null = kein Kontostand eingetragen. */
   check: CheckResult | null
+  /** Abschlusszahlen: festgehalten, wenn abgeschlossen; sonst berechnet, sobald
+   *  der Stand vom Monatsletzten eingetragen ist. */
+  close: CloseSummary | null
 }
 
 export function monthView(
@@ -66,10 +69,11 @@ export function monthView(
   const early = earlyIncomes(month, items, next ? itemsOf(next) : null, incomeTemplates)
 
   let check: CheckResult | null = null
+  let atEnd: CheckResult | null = null
   if (plan?.check_date) {
     const date = plan.check_date
     const asOf = itemsAsOf(items, plan.checked_at)
-    check = computeCheck({
+    const input = {
       month,
       items: asOf,
       fixedPaid: fixedPaidByArea(asOf, categories, month, date),
@@ -80,17 +84,28 @@ export function monthView(
       tracked: trackedByArea(
         transactionsAsOf(transactions, date, plan.checked_at), categories, month, date,
       ),
-    })
+    }
+    check = computeCheck(input)
+    if (date === lastDay(month)) atEnd = computeCheck({ ...input, releasePriorities: true })
   }
+
+  const totals = planTotals(items)
+  const close =
+    plan && plan.close_date && plan.close_free !== null
+      ? closeSummary(Number(plan.close_free), Number(plan.close_carried ?? 0), totals.buffer)
+      : atEnd
+        ? closeSummary(atEnd.free, carriedFrom(planOf(shiftMonth(month, -1)) ?? undefined), totals.buffer)
+        : null
 
   return {
     month,
     plan,
     items,
-    totals: planTotals(items),
+    totals,
     plannedPerDay: plannedPerDay(items, month),
     tracked: trackedByArea(transactions, categories, month),
     early,
     check,
+    close,
   }
 }
