@@ -4,41 +4,21 @@ import { SkeletonBlock } from '../ui/Skeleton'
 import { ChevronRightIcon } from '../ui/Icon'
 import AddButton from '../ui/AddButton'
 import { formatMoney } from '../../lib/utils'
+import { accountBalances } from '../../lib/balances'
 import AccountSheet, { ACCOUNT_TYPES } from './AccountSheet'
 import type { PfAccount } from '../../types'
 
 const typeLabel = (t: string) => ACCOUNT_TYPES.find((x) => x.id === t)?.label ?? t
 
 export default function Accounts() {
-  const { loading, accounts, transactions, cashLocations } = usePersonal()
+  const { loading, accounts, transactions, cashLocations, txError } = usePersonal()
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editing, setEditing] = useState<PfAccount | null>(null)
 
-  // Saldo je Konto aus den Umsaetzen: Einnahmen plus, Ausgaben minus.
-  // Der Betrag ist in der DB immer positiv — die Richtung steckt in `type`.
-  //
-  // Ausnahme Bargeld: dort gilt der selbst gesetzte Stand bzw. die Summe der
-  // Orte. Ein Geldbeutel fuellt sich nicht aus Buchungen, sondern beim
-  // Nachschauen.
-  const balances = useMemo(() => {
-    const m = new Map<string, number>()
-    for (const t of transactions) {
-      if (!t.account_id) continue
-      const delta = t.type === 'income' ? Number(t.amount) : -Number(t.amount)
-      m.set(t.account_id, (m.get(t.account_id) ?? 0) + delta)
-    }
-    for (const acc of accounts) {
-      if (acc.type !== 'bar') continue
-      const locs = cashLocations.filter((l) => l.account_id === acc.id)
-      m.set(
-        acc.id,
-        locs.length > 0
-          ? locs.reduce((sum, l) => sum + Number(l.amount), 0)
-          : Number(acc.stated_balance ?? 0),
-      )
-    }
-    return m
-  }, [transactions, accounts, cashLocations])
+  const balances = useMemo(
+    () => accountBalances(accounts, transactions, cashLocations),
+    [accounts, transactions, cashLocations],
+  )
 
   const openNew = () => {
     setEditing(null)
@@ -114,7 +94,7 @@ export default function Accounts() {
                     </p>
                   </div>
                   <p className="shrink-0 text-[15px] font-semibold tabular-nums text-zinc-900">
-                    {formatMoney(balances.get(acc.id) ?? 0)}
+                    {txError && acc.type !== 'bar' ? '–' : formatMoney(balances.get(acc.id) ?? 0)}
                   </p>
                   <ChevronRightIcon size={16} className="shrink-0 text-zinc-300" />
                 </button>

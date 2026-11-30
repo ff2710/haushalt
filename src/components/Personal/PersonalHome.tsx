@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { usePersonal } from '../../context/PersonalContext'
-import * as personalService from '../../services/personalService'
 import { SkeletonBlock } from '../ui/Skeleton'
 import { MoneyFlyIcon } from '../ui/Icon'
 import { formatMoney, todayISO } from '../../lib/utils'
 import { computeForecast } from '../../lib/forecast'
+import { expenseTotalsByMonth } from '../../lib/balances'
 import { budgetStatus } from '../../lib/budget'
 import { buildCashflow } from '../../lib/cashflow'
 import MoneySummary from './MoneySummary'
@@ -14,9 +14,6 @@ import MoneySummary from './MoneySummary'
 // die 1:1 aus dem Finanztracker portiert und gegen das Original getestet sind.
 
 export default function PersonalHome() {
-  // monthTransactions statt transactions fuer alle Monatssummen: die
-  // allgemeine Umsatzliste ist gedeckelt und wuerde bei vielen Buchungen zu
-  // niedrige Summen liefern.
   const {
     loading, accounts, transactions, monthTransactions,
     fixedCosts, incomes, estimates, categories,
@@ -24,18 +21,8 @@ export default function PersonalHome() {
 
   const month = todayISO().slice(0, 7)
 
-  // Für den Vorschlagswert: Ausgaben-Summen der Vormonate. Bewusst separat
-  // geladen, weil die Umsatzliste im Context nur die jüngsten Zeilen hält.
-  const [expenseTotals, setExpenseTotals] = useState<{ month: string; total: number }[]>([])
-  useEffect(() => {
-    let cancelled = false
-    void personalService.fetchExpenseTotalsBefore(month).then(({ data }) => {
-      if (!cancelled && data) setExpenseTotals(data)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [month, transactions.length])
+  // Für den Vorschlagswert: Ausgaben-Summen der Vormonate.
+  const expenseTotals = useMemo(() => expenseTotalsByMonth(transactions), [transactions])
 
   const forecast = useMemo(
     () =>

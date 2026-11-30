@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -73,10 +74,13 @@ interface PersonalContextValue {
   /** Optionale Orte eines Bargeld-Kontos; leer = ein einzelner Bestand. */
   cashLocations: PfCashLocation[]
   categories:   PfCategory[]
+  /** ALLE eigenen Umsaetze, neueste zuerst. */
   transactions: PfTransaction[]
-  /** ALLE Umsaetze des laufenden Monats — Grundlage aller Monatssummen.
-   *  Bewusst getrennt von `transactions`, das gedeckelt ist. */
+  /** Die davon im laufenden Monat. */
   monthTransactions: PfTransaction[]
+  /** true = die Umsaetze konnten nicht vollstaendig geladen werden. Dann darf
+   *  nirgends eine Summe daraus gezeigt werden. */
+  txError: boolean
   batches:      PfImportBatch[]
   fixedCosts:   PfFixedCost[]
   incomes:      PfRecurringIncome[]
@@ -176,7 +180,7 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
   const [cashLocations, setCashLocations] = useState<PfCashLocation[]>([])
   const [categories, setCategories]     = useState<PfCategory[]>([])
   const [transactions, setTransactions] = useState<PfTransaction[]>([])
-  const [monthTransactions, setMonthTransactions] = useState<PfTransaction[]>([])
+  const [txError, setTxError]           = useState(false)
   const [batches, setBatches]           = useState<PfImportBatch[]>([])
   const [fixedCosts, setFixedCosts]     = useState<PfFixedCost[]>([])
   const [incomes, setIncomes]           = useState<PfRecurringIncome[]>([])
@@ -192,14 +196,13 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
   const loadAll = useCallback(async () => {
     setLoading(true)
     const [
-      accRes, cashRes, catRes, txRes, monthRes, batchRes, fixRes, incRes, estRes,
+      accRes, cashRes, catRes, txRes, batchRes, fixRes, incRes, estRes,
       potRes, debtRes, stepRes,
     ] = await Promise.all([
       personalService.fetchAccounts(),
       personalService.fetchCashLocations(),
       personalService.fetchCategories(),
       personalService.fetchTransactions(),
-      personalService.fetchTransactionsForMonth(currentMonth()),
       personalService.fetchImportBatches(),
       personalService.fetchFixedCosts(),
       personalService.fetchRecurringIncome(),
@@ -246,10 +249,9 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
 
     if (!cashRes.error) setCashLocations((cashRes.data ?? []) as PfCashLocation[])
 
-    if (txRes.error) dbErr('Umsätze konnten nicht geladen werden.')
-    else setTransactions((txRes.data ?? []) as PfTransaction[])
-
-    if (!monthRes.error) setMonthTransactions((monthRes.data ?? []) as PfTransaction[])
+    setTxError(!!txRes.error)
+    if (txRes.error) dbErr('Umsätze konnten nicht vollständig geladen werden.')
+    else setTransactions(txRes.data ?? [])
 
     if (!batchRes.error) setBatches((batchRes.data ?? []) as PfImportBatch[])
 
@@ -343,19 +345,9 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
         else setCategories((a) => upsert(a, p.new as PfCategory).sort(byName))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE.PF_TRANSACTIONS }, (p) => {
-        if (p.eventType === 'DELETE') {
-          const id = (p.old as PfTransaction).id
-          setTransactions((a) => removeById(a, id))
-          setMonthTransactions((a) => removeById(a, id))
-          return
-        }
-        const row = p.new as PfTransaction
-        setTransactions((a) => upsert(a, row).sort(byDateDesc))
-        // Nur aufnehmen, wenn die Buchung in den laufenden Monat faellt;
-        // wandert sie beim Bearbeiten hinaus, wieder entfernen.
-        setMonthTransactions((a) =>
-          row.date.startsWith(currentMonth()) ? upsert(a, row).sort(byDateDesc) : removeById(a, row.id),
-        )
+        if (p.eventType === 'DELETE')
+          setTransactions((a) => removeById(a, (p.old as PfTransaction).id))
+        else setTransactions((a) => upsert(a, p.new as PfTransaction).sort(byDateDesc))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE.PF_IMPORT_BATCHES }, (p) => {
         if (p.eventType === 'DELETE')
@@ -489,8 +481,6 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     }
     const created = row as PfTransaction
     setTransactions((a) => upsert(a, created).sort(byDateDesc))
-    if (created.date.startsWith(currentMonth()))
-      setMonthTransactions((a) => upsert(a, created).sort(byDateDesc))
     return created
   }, [])
 
@@ -509,7 +499,6 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
       return
     }
     setTransactions((a) => removeById(a, id))
-    setMonthTransactions((a) => removeById(a, id))
   }, [])
 
   /**
@@ -562,14 +551,6 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
           for (const row of rows) next = upsert(next, row)
           return next.sort(byDateDesc)
         })
-        const thisMonth = rows.filter((r) => r.date.startsWith(currentMonth()))
-        if (thisMonth.length > 0) {
-          setMonthTransactions((a) => {
-            let next = a
-            for (const row of thisMonth) next = upsert(next, row)
-            return next.sort(byDateDesc)
-          })
-        }
       }
       setBatches((a) => upsert(a, batch as PfImportBatch))
       return batch as PfImportBatch
@@ -585,7 +566,6 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     }
     // Cascade in der DB entfernt die Zeilen; lokal nachziehen.
     setTransactions((a) => a.filter((t) => t.import_batch_id !== batchId))
-    setMonthTransactions((a) => a.filter((t) => t.import_batch_id !== batchId))
     setBatches((a) => removeById(a, batchId))
   }, [])
 
@@ -704,7 +684,13 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     else setSteps((a) => removeById(a, id))
   }, [])
 
+  const monthTransactions = useMemo(
+    () => transactions.filter((t) => t.date.startsWith(currentMonth())),
+    [transactions],
+  )
+
   const value: PersonalContextValue = {
+    txError,
     loading,
     accounts,
     cashLocations,

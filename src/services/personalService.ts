@@ -2,10 +2,9 @@ import { supabase } from '../lib/supabase'
 import {
   TABLE,
   PF_DEFAULT_CATEGORIES,
-  PF_TX_PAGE_SIZE,
-  PF_SUGGESTION_SCAN_LIMIT,
   PF_DEFAULT_ALLOCATION_STEPS,
 } from '../constants'
+import { fetchAll } from '../lib/fetchAll'
 import { makeDedupKey } from '../lib/dedup'
 import type {
   PfAccountInput,
@@ -16,6 +15,7 @@ import type {
   PfCategoryInput,
   PfFixedCostInput,
   PfRecurringIncomeInput,
+  PfTransaction,
   PfTransactionInput,
   PfVariableEstimateInput,
 } from '../types'
@@ -105,54 +105,21 @@ export async function seedDefaultCategories() {
 // und CSV-Import hinweg konsistent.
 // ---------------------------------------------------------------------------
 
-export async function fetchTransactions(limit = PF_TX_PAGE_SIZE) {
-  return supabase
-    .from(TABLE.PF_TRANSACTIONS)
-    .select('*')
-    .order('date', { ascending: false })
-    .order('created_at', { ascending: false })
-    .limit(limit)
-}
-
 /**
- * ALLE Umsaetze eines Monats — ohne die Obergrenze von fetchTransactions.
- *
- * Wichtig fuer Geld-Anzeigen (Monatssaldo, Budget-Verbrauch): die Liste im
- * Context haelt nur die juengsten PF_TX_PAGE_SIZE Zeilen. Haette ein Monat mehr
- * Buchungen als das, wuerden Summen daraus stillschweigend zu niedrig
- * ausfallen. Deshalb hier monatsgenau und unbegrenzt laden.
+ * ALLE eigenen Umsaetze. Daraus entstehen Kontostaende, Monatssummen, Analyse
+ * und Prognose — eine gedeckelte Liste ergaebe still falsche Zahlen. Deshalb
+ * seitenweise mit Gegenprobe (lib/fetchAll.ts).
  */
-export async function fetchTransactionsForMonth(month: string) {
-  const [y, m] = month.split('-').map(Number)
-  const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`
-  return supabase
-    .from(TABLE.PF_TRANSACTIONS)
-    .select('*')
-    .gte('date', `${month}-01`)
-    .lt('date', next)
-    .order('date', { ascending: false })
-}
-
-/**
- * Alle Umsaetze eines Zeitraums — Grundlage der Analyse-Ansicht.
- *
- * `endExclusive` ist bewusst exklusiv (lt statt lte): so passen die Grenzen
- * direkt auf die Zeitraeume aus lib/period.ts, und der Monatsletzte kann weder
- * doppelt noch gar nicht gezaehlt werden.
- *
- * Ohne Obergrenze, wie fetchTransactionsForMonth: aus diesen Zeilen werden
- * Geldsummen gebildet, und eine stillschweigend abgeschnittene Liste ergaebe
- * stillschweigend zu kleine Summen.
- */
-export async function fetchTransactionsBetween(start: string, endExclusive: string) {
-  return supabase
-    .from(TABLE.PF_TRANSACTIONS)
-    .select('*')
-    .gte('date', start)
-    .lt('date', endExclusive)
-    .order('date', { ascending: false })
-    .order('created_at', { ascending: false })
-}
+export const fetchTransactions = () =>
+  fetchAll<PfTransaction>((from, to) =>
+    supabase
+      .from(TABLE.PF_TRANSACTIONS)
+      .select('*', { count: 'exact' })
+      .order('date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, to),
+  )
 
 /** Vergleichsdaten fuer die Dubletten-Pruefung (Datumsfenster aus dedupWindow).
  *  RLS liefert ausschliesslich eigene Zeilen. */
@@ -293,15 +260,6 @@ export async function deleteVariableEstimate(id: string) {
   return supabase.from(TABLE.PF_VARIABLE_ESTIMATES).delete().eq('id', id)
 }
 
-/**
- * Ausgaben-Summen je Monat VOR `month` — Grundlage fuer den Vorschlagswert der
- * Prognose (Ø der letzten bis zu 3 Monate mit Daten).
- *
- * Bewusst clientseitig gruppiert statt per SQL-Aggregat: dafuer braeuchte es
- * eine zusaetzliche Datenbank-Funktion. Die Abfrage ist auf die juengsten
- * Zeilen begrenzt (PF_SUGGESTION_SCAN_LIMIT) — bei realistischem Volumen
- * deckt das die noetigen drei Vormonate um ein Vielfaches ab.
- */
 // ---------------------------------------------------------------------------
 // Spar-Kaskade, Toepfe, Schulden (Phase 3)
 // ---------------------------------------------------------------------------
@@ -351,24 +309,4 @@ export async function seedAllocationSteps() {
     .from(TABLE.PF_ALLOCATION_STEPS)
     .insert(PF_DEFAULT_ALLOCATION_STEPS.map((s) => ({ ...s })))
     .select()
-}
-
-export async function fetchExpenseTotalsBefore(month: string) {
-  const { data, error } = await supabase
-    .from(TABLE.PF_TRANSACTIONS)
-    .select('date,amount')
-    .eq('type', 'expense')
-    .lt('date', `${month}-01`)
-    .order('date', { ascending: false })
-    .limit(PF_SUGGESTION_SCAN_LIMIT)
-
-  if (error) return { data: null, error }
-
-  const byMonth = new Map<string, number>()
-  for (const row of (data ?? []) as { date: string; amount: number }[]) {
-    const m = row.date.slice(0, 7)
-    byMonth.set(m, (byMonth.get(m) ?? 0) + Number(row.amount))
-  }
-  const totals = [...byMonth.entries()].map(([m, total]) => ({ month: m, total }))
-  return { data: totals, error: null }
 }

@@ -36,14 +36,6 @@ export const TABLE = {
   PF_ALLOCATION_STEPS:  'pf_allocation_steps',
 } as const
 
-/** Obergrenze fuer die Umsaetze, aus denen der Ausgaben-Vorschlag der Prognose
- *  berechnet wird. Deckt bei realistischem Volumen weit mehr als die noetigen
- *  drei Vormonate ab. */
-export const PF_SUGGESTION_SCAN_LIMIT = 1000
-
-/** Wie viele Umsaetze die Liste initial laedt. */
-export const PF_TX_PAGE_SIZE = 100
-
 /**
  * Standard-Kategorien, die beim ersten Oeffnen des Persoenlich-Bereichs je
  * Person angelegt werden.

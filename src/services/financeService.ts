@@ -1,14 +1,21 @@
 import { supabase } from '../lib/supabase'
 import { TABLE } from '../constants'
+import { fetchAll } from '../lib/fetchAll'
 import type { Expense, Settlement } from '../types'
 
-export async function fetchExpenses() {
-  return supabase.from(TABLE.EXPENSES).select('*').order('date', { ascending: false })
-}
+// Vollstaendig laden: aus diesen Zeilen entsteht der gemeinsame Saldo.
+const fetchByDate = <T>(table: string) =>
+  fetchAll<T>((from, to) =>
+    supabase
+      .from(table)
+      .select('*', { count: 'exact' })
+      .order('date', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, to),
+  )
 
-export async function fetchSettlements() {
-  return supabase.from(TABLE.SETTLEMENTS).select('*').order('date', { ascending: false })
-}
+export const fetchExpenses = () => fetchByDate<Expense>(TABLE.EXPENSES)
+export const fetchSettlements = () => fetchByDate<Settlement>(TABLE.SETTLEMENTS)
 
 export async function addExpense(data: Omit<Expense, 'id' | 'created_at'>) {
   return supabase.from(TABLE.EXPENSES).insert(data).select().single()

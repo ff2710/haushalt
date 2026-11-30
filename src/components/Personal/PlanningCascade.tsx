@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { usePersonal } from '../../context/PersonalContext'
-import * as personalService from '../../services/personalService'
 import { formatMoney, todayISO } from '../../lib/utils'
 import { computeForecast } from '../../lib/forecast'
+import { expenseTotalsByMonth } from '../../lib/balances'
 import { runCascade, type CascadeStepResult } from '../../lib/cascade'
 import { ChevronRightIcon } from '../ui/Icon'
 import { Bar, Hint, SectionHead, card, rowCls, sep } from './planningShared'
@@ -28,19 +28,10 @@ export default function PlanningCascade() {
     usePersonal()
 
   const month = todayISO().slice(0, 7)
-  const [expenseTotals, setExpenseTotals] = useState<{ month: string; total: number }[]>([])
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editing, setEditing] = useState<PfAllocationStep | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    void personalService.fetchExpenseTotalsBefore(month).then(({ data }) => {
-      if (!cancelled && data) setExpenseTotals(data)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [month, transactions.length])
+  const expenseTotals = useMemo(() => expenseTotalsByMonth(transactions), [transactions])
 
   const forecast = useMemo(
     () =>

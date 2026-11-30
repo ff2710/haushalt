@@ -9,11 +9,7 @@ import {
   bucketTotals,
   type Bucket,
 } from '../../lib/buckets'
-import * as personalService from '../../services/personalService'
-import { useEffect, useState } from 'react'
 import { Bar, Hint, SectionHead, card } from './planningShared'
-import { SkeletonBlock } from '../ui/Skeleton'
-import type { PfTransaction } from '../../types'
 
 // 50/30/20: wohin das Einkommen geht, gemessen an den drei Toepfen.
 //
@@ -32,30 +28,12 @@ const BUCKET_STYLE: Record<Bucket, { bar: string; dot: string }> = {
 }
 
 export default function PlanningGoals() {
-  const { categories } = usePersonal()
-  const [rows, setRows] = useState<PfTransaction[]>([])
-  const [busy, setBusy] = useState(true)
+  const { categories, transactions: rows, txError } = usePersonal()
 
   const months = useMemo(() => {
     const now = monthIndex(todayISO().slice(0, 7))
     return Array.from({ length: MONTHS_BACK }, (_, i) => indexToMonth(now - (MONTHS_BACK - 1 - i)))
   }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    setBusy(true)
-    const start = `${months[0]}-01`
-    const [y, m] = months[months.length - 1].split('-').map(Number)
-    const endExclusive = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`
-    void personalService.fetchTransactionsBetween(start, endExclusive).then(({ data, error }) => {
-      if (cancelled) return
-      if (!error) setRows((data ?? []) as PfTransaction[])
-      setBusy(false)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [months])
 
   /** Je Monat die drei Topfsummen — aus derselben Quelle wie die Kaskade. */
   const series = useMemo(
@@ -74,12 +52,11 @@ export default function PlanningGoals() {
     (c) => !c.parent_id && c.type === 'expense' && !c.planning_bucket,
   )
 
-  if (busy) {
+  if (txError) {
     return (
-      <div className="space-y-3">
-        <SkeletonBlock className="h-44 w-full rounded-2xl" />
-        <SkeletonBlock className="h-32 w-full rounded-2xl" />
-      </div>
+      <p className="px-1 text-[13px] leading-snug text-red-600">
+        Die Umsätze konnten nicht vollständig geladen werden.
+      </p>
     )
   }
 

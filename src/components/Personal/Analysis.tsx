@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { usePersonal } from '../../context/PersonalContext'
-import * as personalService from '../../services/personalService'
 import { SkeletonBlock } from '../ui/Skeleton'
 import { ChevronRightIcon } from '../ui/Icon'
 import { formatMoney, todayISO } from '../../lib/utils'
@@ -25,7 +24,6 @@ import SankeyChart from './SankeyChart'
 import DonutChart, { type DonutSlice } from './DonutChart'
 import BookingsSheet from './BookingsSheet'
 import MoneySummary from './MoneySummary'
-import type { PfTransaction } from '../../types'
 
 // Analyse-Ansicht: wo ist das Geld hingeflossen. Bewusst nur Ist-Daten —
 // die Planung (Ziele, Toepfe) ist eine eigene Ansicht mit anderer Zeitachse
@@ -57,7 +55,7 @@ const card = 'rounded-3xl bg-white p-5 shadow-soft'
 const sLabel = 'text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-400'
 
 export default function Analysis() {
-  const { categories, loading: catsLoading } = usePersonal()
+  const { categories, transactions, txError, loading: catsLoading } = usePersonal()
   const isWide = useIsWide()
 
   const [kind, setKind]     = useState<PeriodKind>('month')
@@ -67,27 +65,14 @@ export default function Analysis() {
   const [drill, setDrill]   = useState<string | null>(null)
   const [picked, setPicked] = useState<FlowNode | null>(null)
 
-  const [rows, setRows]   = useState<PfTransaction[]>([])
-  const [busy, setBusy]   = useState(true)
-
   const trail = useMemo(() => trailingPeriods(period, TRAIL[kind]), [period, kind])
 
-  // Ein Ladevorgang fuer alles: der Zeitraum selbst und der Verlauf davor
-  // liegen ohnehin nebeneinander, zwei Abfragen waeren nur mehr Wartezeit.
-  useEffect(() => {
-    let cancelled = false
-    setBusy(true)
-    void personalService
-      .fetchTransactionsBetween(trail[0].start, period.endExclusive)
-      .then(({ data, error }) => {
-        if (cancelled) return
-        if (!error) setRows((data ?? []) as PfTransaction[])
-        setBusy(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [trail, period.endExclusive])
+  // Dieselben, vollstaendig geladenen Buchungen wie ueberall — keine zweite
+  // Abfrage, die andere Zahlen liefern koennte.
+  const rows = useMemo(
+    () => transactions.filter((t) => t.date >= trail[0].start && t.date < period.endExclusive),
+    [transactions, trail, period.endExclusive],
+  )
 
   // Zeitraumwechsel verlaesst den Hineinzoom — sonst stuende man in einer
   // Kategorie, die es im neuen Zeitraum vielleicht gar nicht gibt.
@@ -321,8 +306,10 @@ export default function Analysis() {
           {modeToggle}
         </div>
 
-        {busy ? (
-          <SkeletonBlock className="mt-3 h-64 w-full rounded-2xl" />
+        {txError ? (
+          <p className="mt-3 text-[13px] leading-snug text-red-600">
+            Die Umsätze konnten nicht vollständig geladen werden.
+          </p>
         ) : flow.nodes.length === 0 ? (
           <p className="mt-3 text-[13px] leading-snug text-zinc-500">
             Für {period.label} sind keine Umsätze erfasst. Trag welche unter „Umsätze" ein oder
