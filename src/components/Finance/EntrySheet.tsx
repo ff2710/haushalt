@@ -5,6 +5,7 @@ import { MoneyFlyIcon, PencilIcon, SwapIcon } from '../ui/Icon'
 import AvatarCircle from '../ui/AvatarCircle'
 import BottomSheet from '../ui/BottomSheet'
 import { formatDate, todayISO } from '../../lib/utils'
+import { parseEuroInput } from '../../lib/amount'
 import type { Expense, Person, Split } from '../../types'
 
 // ── Animated tab (like ShoppingList sort pills) ───────────────────────────────
@@ -248,6 +249,9 @@ export default function EntrySheet({
 
   const payTo: Person = payFrom === 'A' ? 'B' : 'A'
 
+  const amountValue    = parseEuroInput(amount)
+  const payAmountValue = parseEuroInput(payAmount)
+
   useEffect(() => {
     if (open) {
       if (editExpense) {
@@ -278,8 +282,8 @@ export default function EntrySheet({
 
   const submitExpense = async (e: FormEvent) => {
     e.preventDefault()
-    const value = parseFloat(amount.replace(',', '.'))
-    if (!description.trim() || !value || value <= 0) return
+    const value = amountValue
+    if (!description.trim() || value === null) return
     setBusy(true)
     if (editExpense) {
       await updateExpense(editExpense.id, { amount: value, description: description.trim(), date, paid_by: paidBy, split })
@@ -292,8 +296,8 @@ export default function EntrySheet({
 
   const submitPayment = async (e: FormEvent) => {
     e.preventDefault()
-    const value = parseFloat(payAmount.replace(',', '.'))
-    if (!value || value <= 0) return
+    const value = payAmountValue
+    if (value === null) return
     setBusy(true)
     await addSettlement({ amount: value, from_person: payFrom, to_person: payTo, date: payDate, note: null })
     setBusy(false)
@@ -302,6 +306,13 @@ export default function EntrySheet({
 
   const sectionLabel = 'mb-2 text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-400'
   const divider      = <div className="mx-5 h-px bg-zinc-100" />
+  const amountError  = (raw: string, value: number | null) =>
+    // Reine Nullen nicht anmeckern: so beginnt, wer gerade "0,50" tippt.
+    value === null && !/^0*[.,]?0*$/.test(raw.trim()) ? (
+      <p role="alert" className="mt-1 text-[12px] font-medium text-red-600">
+        Bitte eindeutig eingeben, z. B. 1.234,50
+      </p>
+    ) : null
 
   return (
     <BottomSheet open={open} onClose={onClose}>
@@ -365,6 +376,7 @@ export default function EntrySheet({
                     />
                     <span className="text-[22px] font-light text-zinc-300">€</span>
                   </div>
+                  {type === 'expense' && amountError(amount, amountValue)}
                 </div>
 
                 {divider}
@@ -403,7 +415,7 @@ export default function EntrySheet({
                 <div className="mx-5 mt-auto pt-3 pb-1">
                   <button
                     type="submit"
-                    disabled={busy || !amount.trim() || !description.trim()}
+                    disabled={busy || amountValue === null || !description.trim()}
                     className="w-full rounded-2xl bg-brand-600 py-3 text-[15px] font-bold tracking-[-0.2px] text-white transition-all duration-150 hover:bg-brand-700 active:scale-[0.98] disabled:opacity-30"
                   >
                     {busy ? 'Speichern…' : editExpense ? 'Speichern' : 'Eintragen'}
@@ -430,6 +442,7 @@ export default function EntrySheet({
                     />
                     <span className="text-[22px] font-light text-zinc-300">€</span>
                   </div>
+                  {type === 'settlement' && amountError(payAmount, payAmountValue)}
                 </div>
 
                 {divider}
@@ -469,7 +482,7 @@ export default function EntrySheet({
                 <div className="mx-5 mt-auto pt-3 pb-1">
                   <button
                     type="submit"
-                    disabled={busy || !payAmount.trim()}
+                    disabled={busy || payAmountValue === null}
                     className="w-full rounded-2xl bg-brand-600 py-3 text-[15px] font-bold tracking-[-0.2px] text-white transition-all duration-150 hover:bg-brand-700 active:scale-[0.98] disabled:opacity-30"
                   >
                     {busy ? 'Speichern…' : 'Zahlung vermerken'}

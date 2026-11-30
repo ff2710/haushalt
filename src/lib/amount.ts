@@ -44,3 +44,19 @@ export function parseAmount(raw: string): number | null {
   const n = Number(normalized)
   return Number.isFinite(n) ? n : null
 }
+
+// Strenge Variante fuer von Hand getippte Euro-Betraege. parseAmount ist fuer
+// Bank-Exporte grosszuegig und wuerde hier raten ("0,500" -> 500, "12abc" -> 12).
+// Akzeptiert werden nur eindeutige Schreibweisen mit hoechstens zwei
+// Nachkommastellen: "1234,50", "1234.5", "1.234,50", "1.234". Alles andere
+// sowie 0 und Negatives ergibt null — lieber nachfragen als falsch speichern.
+const PLAIN_EURO = /^(\d+([.,]\d{0,2})?|[.,]\d{1,2})$/
+const GROUPED_EURO = /^[1-9]\d{0,2}(\.\d{3})+(,\d{0,2})?$/
+
+export function parseEuroInput(raw: string): number | null {
+  // Nur am Rand bereinigen: mitten in der Zahl wuerde aus "12 50" still 1250.
+  const s = raw.trim().replace(/^€\s*|\s*€$/g, '')
+  if (!PLAIN_EURO.test(s) && !GROUPED_EURO.test(s)) return null
+  const n = parseAmount(s)
+  return n !== null && n > 0 ? n : null
+}
