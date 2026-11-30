@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
 import {
-  ALL_TABLES, TABLES_PENDING_MIGRATION, buildBackup, isMissingSchema, type BackupFile,
+  ALL_TABLES, TABLES_PENDING_MIGRATION, buildBackup, isMissingTable, type BackupFile,
 } from '../lib/backup'
 
 // Holt den kompletten Bestand fuer den Export.
@@ -50,7 +50,7 @@ async function fetchTable(table: string): Promise<TableResult> {
       .range(from, from + PAGE_SIZE - 1)
 
     if (error) {
-      if (TABLES_PENDING_MIGRATION.includes(table) && isMissingSchema(error.code)) {
+      if (TABLES_PENDING_MIGRATION.includes(table) && isMissingTable(error.code)) {
         return { table, rows: [], error: null }
       }
       return { table, rows: [], error: error.message }

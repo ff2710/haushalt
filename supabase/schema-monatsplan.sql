@@ -36,6 +36,9 @@ alter table public.pf_monthly_plan
   add column if not exists check_accounts jsonb not null default '[]'::jsonb;
 alter table public.pf_monthly_plan
   add column if not exists check_early jsonb not null default '{}'::jsonb;
+-- Zaehlt jedes Speichern des Plans: ein veralteter Stand darf nicht
+-- ueberschreiben.
+alter table public.pf_monthly_plan add column if not exists revision integer not null default 0;
 -- Vorlagen, die bewusst nicht in diesem Plan stehen.
 alter table public.pf_monthly_plan
   add column if not exists dismissed_sources jsonb not null default '[]'::jsonb;
@@ -102,8 +105,10 @@ create table if not exists public.pf_plan_items (
   done                 boolean not null default false,
   done_at              timestamptz,
   actual_amount        numeric(12,2) check (actual_amount is null or actual_amount >= 0),
-  -- Was beim Erledigen tatsaechlich vom Spartopf abgezogen wurde.
+  -- Was beim Erledigen tatsaechlich vom Spartopf abgezogen wurde, und von
+  -- welchem. Nur pf_finish_project schreibt diese beiden Spalten.
   pot_booked_amount    numeric(12,2) check (pot_booked_amount is null or pot_booked_amount > 0),
+  pot_booked_pot_id    uuid,
   position             double precision not null default 0,
   created_at           timestamptz not null default now(),
 
@@ -115,6 +120,8 @@ create unique index if not exists pf_plan_items_owner_id_key
   on public.pf_plan_items(owner_id, id);
 create index if not exists pf_plan_items_owner_plan_idx
   on public.pf_plan_items(owner_id, plan_id, position);
+create unique index if not exists pf_plan_items_owner_plan_id_key
+  on public.pf_plan_items(owner_id, plan_id, id);
 
 do $$
 begin
@@ -128,8 +135,8 @@ end $$;
 do $$
 begin
   alter table public.pf_plan_items add constraint pf_plan_items_parent_fk
-    foreign key (owner_id, parent_id)
-    references public.pf_plan_items(owner_id, id) on delete cascade
+    foreign key (owner_id, plan_id, parent_id)
+    references public.pf_plan_items(owner_id, plan_id, id) on delete cascade
     deferrable initially deferred;
 exception when duplicate_object then null;
 end $$;
@@ -160,6 +167,14 @@ create unique index if not exists pf_plan_items_one_area_per_category
   on public.pf_plan_items(owner_id, plan_id, category_id)
   where kind = 'area' and category_id is not null;
 
+do $$
+begin
+  alter table public.pf_plan_items add constraint pf_plan_items_booked_pot_fk
+    foreign key (owner_id, pot_booked_pot_id)
+    references public.pf_pots(owner_id, id) on delete set null (pot_booked_pot_id);
+exception when duplicate_object then null;
+end $$;
+
 alter table public.pf_plan_items enable row level security;
 drop policy if exists "owner_only" on public.pf_plan_items;
 create policy "owner_only" on public.pf_plan_items
@@ -181,30 +196,57 @@ alter table public.pf_plan_items replica identity full;
 -- ---------------------------------------------------------------------------
 
 -- Plan eines Monats speichern. Haken und Erledigt-Zustand bleiben erhalten.
+-- p_base_revision: Stand, auf dem bearbeitet wurde; null = den Plan darf es
+-- noch nicht geben.
 create or replace function public.pf_save_plan(
-  p_month text, p_items jsonb, p_dismissed jsonb,
+  p_month text, p_base_revision integer, p_items jsonb, p_dismissed jsonb,
   p_planned_income numeric, p_planned_expense numeric
 ) returns uuid
 language plpgsql security invoker set search_path = public
 as $$
 declare
   v_plan uuid;
+  v_revision integer;
+  v_count integer;
 begin
-  if p_items is null or jsonb_typeof(p_items) <> 'array' then
-    raise exception 'p_items muss eine Liste sein' using errcode = 'invalid_parameter_value';
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
+    raise exception 'p_items muss eine nicht leere Liste sein' using errcode = 'invalid_parameter_value';
   end if;
 
-  insert into public.pf_monthly_plan (year_month, planned_income, planned_expense, dismissed_sources)
-  values (p_month, p_planned_income, p_planned_expense, p_dismissed)
-  on conflict (owner_id, year_month) do update
-    set dismissed_sources = excluded.dismissed_sources,
-        planned_income = excluded.planned_income,
-        planned_expense = excluded.planned_expense
-  returning id into v_plan;
+  select id, revision into v_plan, v_revision
+    from public.pf_monthly_plan
+   where year_month = p_month and owner_id = auth.uid()
+     for update;
 
-  delete from public.pf_plan_items i
-   where i.plan_id = v_plan
-     and i.id not in (select (x->>'id')::uuid from jsonb_array_elements(p_items) x);
+  if v_plan is null then
+    if p_base_revision is not null then
+      raise exception 'plan_changed' using errcode = 'check_violation';
+    end if;
+    -- Legt ein zweites Geraet gleichzeitig an, greift der Unique-Index.
+    insert into public.pf_monthly_plan (year_month, planned_income, planned_expense, dismissed_sources)
+    values (p_month, p_planned_income, p_planned_expense, p_dismissed)
+    returning id into v_plan;
+  else
+    if p_base_revision is distinct from v_revision then
+      raise exception 'plan_changed' using errcode = 'check_violation';
+    end if;
+    update public.pf_monthly_plan
+       set planned_income = p_planned_income, planned_expense = p_planned_expense,
+           dismissed_sources = p_dismissed, revision = revision + 1
+     where id = v_plan;
+  end if;
+
+  -- Ein Vorhaben mit Abbuchung darf nicht verschwinden oder zu etwas anderem
+  -- werden: sonst gaebe es keinen Weg zurueck. Erst wieder oeffnen.
+  if exists (
+    select 1 from public.pf_plan_items i
+     where i.plan_id = v_plan and i.pot_booked_amount is not null
+       and not exists (
+         select 1 from jsonb_array_elements(p_items) x
+          where (x->>'id')::uuid = i.id and x->>'kind' = 'project')
+  ) then
+    raise exception 'project_booked' using errcode = 'check_violation';
+  end if;
 
   insert into public.pf_plan_items as t (
     id, plan_id, kind, name, amount, day, day_prev_month, group_name, one_off,
@@ -219,7 +261,7 @@ begin
     id uuid, kind text, name text, amount numeric, day smallint, day_prev_month boolean,
     group_name text, one_off boolean, category_id uuid, parent_id uuid, pot_id uuid,
     pot_amount numeric, planned_date date, source_fixed_cost_id uuid, source_income_id uuid,
-    source_estimate_id uuid, source_amount numeric, position double precision
+    source_estimate_id uuid, source_amount numeric, "position" double precision
   )
   on conflict (id) do update set
     kind = excluded.kind, name = excluded.name, amount = excluded.amount,
@@ -231,8 +273,21 @@ begin
     source_fixed_cost_id = excluded.source_fixed_cost_id,
     source_income_id = excluded.source_income_id,
     source_estimate_id = excluded.source_estimate_id,
-    source_amount = excluded.source_amount, position = excluded.position
+    source_amount = excluded.source_amount, "position" = excluded."position"
   where t.plan_id = v_plan;
+
+  -- Eine uebersprungene Zeile (id gehoert zu einem anderen Plan) waere still
+  -- verloren — lieber alles abbrechen.
+  get diagnostics v_count = row_count;
+  if v_count <> jsonb_array_length(p_items) then
+    raise exception 'plan_items_conflict' using errcode = 'check_violation';
+  end if;
+
+  -- Loeschen NACH dem Speichern: ein verschobenes Vorhaben haengt dann schon
+  -- am neuen Bereich und wird vom Cascade des alten nicht mitgerissen.
+  delete from public.pf_plan_items i
+   where i.plan_id = v_plan
+     and not exists (select 1 from jsonb_array_elements(p_items) x where (x->>'id')::uuid = i.id);
 
   return v_plan;
 end $$;
@@ -256,10 +311,11 @@ begin
     raise exception 'Vorhaben nicht gefunden' using errcode = 'no_data_found';
   end if;
 
-  if v_item.pot_booked_amount is not null and v_item.pot_id is not null then
+  -- Erstattet wird immer an den Topf, von dem abgebucht wurde.
+  if v_item.pot_booked_amount is not null and v_item.pot_booked_pot_id is not null then
     update public.pf_pots
        set current_amount = current_amount + v_item.pot_booked_amount
-     where id = v_item.pot_id;
+     where id = v_item.pot_booked_pot_id;
   end if;
 
   v_book := null;
@@ -280,7 +336,8 @@ begin
      set done = p_done,
          done_at = case when p_done then now() end,
          actual_amount = case when p_done then coalesce(p_actual, v_item.amount) end,
-         pot_booked_amount = v_book
+         pot_booked_amount = v_book,
+         pot_booked_pot_id = case when v_book is not null then v_item.pot_id end
    where id = p_item;
 end $$;
 
@@ -326,7 +383,9 @@ begin
   update public.pf_monthly_plan
      set close_pot_id = p_pot, close_pot_amount = p_amount
    where id = p_plan and close_date is not null and close_pot_amount is null
-     and p_amount > 0 and p_amount <= close_free;
+     and p_amount > 0
+     -- Nur was aus diesem Monat uebrig ist, nie mehr als frei war.
+     and p_amount <= least(close_free, close_free - coalesce(close_carried, 0));
   if not found then
     raise exception 'close_not_bookable' using errcode = 'check_violation';
   end if;
@@ -368,12 +427,12 @@ begin
    where id = p_plan;
 end $$;
 
-revoke execute on function public.pf_save_plan(text, jsonb, jsonb, numeric, numeric) from public, anon;
+revoke execute on function public.pf_save_plan(text, integer, jsonb, jsonb, numeric, numeric) from public, anon;
 revoke execute on function public.pf_finish_project(uuid, boolean, numeric, boolean) from public, anon;
 revoke execute on function public.pf_save_check(uuid, date, jsonb, jsonb, jsonb, jsonb) from public, anon;
 revoke execute on function public.pf_book_close(uuid, uuid, numeric) from public, anon;
 revoke execute on function public.pf_undo_close(uuid, boolean) from public, anon;
-grant execute on function public.pf_save_plan(text, jsonb, jsonb, numeric, numeric) to authenticated;
+grant execute on function public.pf_save_plan(text, integer, jsonb, jsonb, numeric, numeric) to authenticated;
 grant execute on function public.pf_finish_project(uuid, boolean, numeric, boolean) to authenticated;
 grant execute on function public.pf_save_check(uuid, date, jsonb, jsonb, jsonb, jsonb) to authenticated;
 grant execute on function public.pf_book_close(uuid, uuid, numeric) to authenticated;

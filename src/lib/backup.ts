@@ -61,6 +61,9 @@ export const isMissingSchema = (code: string | undefined): boolean =>
   code === '42P01' || code === '42703' || code === '42883' || code === 'PGRST202' ||
   code === 'PGRST204' || code === 'PGRST205'
 
+export const isMissingTable = (code: string | undefined): boolean =>
+  code === '42P01' || code === 'PGRST205'
+
 export type SharedTable = (typeof SHARED_TABLES)[number]
 export type PersonalTable = (typeof PERSONAL_TABLES)[number]
 export type BackupTable = SharedTable | PersonalTable

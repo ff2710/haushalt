@@ -27,7 +27,8 @@ interface PlanContextValue {
   reload: () => Promise<void>
 
   /** Legt dabei fehlende Lebensbereich-Kategorien an. */
-  savePlan: (month: string, drafts: PfPlanItemDraft[], dismissed: string[]) => Promise<boolean>
+  /** `baseRevision`: Stand beim Oeffnen des Editors; null = neuer Plan. */
+  savePlan: (month: string, baseRevision: number | null, drafts: PfPlanItemDraft[], dismissed: string[]) => Promise<boolean>
   saveCheck: (planId: string, payload: planService.CheckPayload) => Promise<boolean>
   finishProject: (itemId: string, done: boolean, actual: number | null, bookPot: boolean) => Promise<boolean>
   saveClose: (planId: string, date: string, free: number, carried: number) => Promise<boolean>
@@ -41,6 +42,10 @@ type DbError = { code?: string; message?: string } | null
 
 /** Verstaendliche Meldung zu den Regeln der Datenbankfunktionen. */
 function explain(error: DbError, fallback: string): string {
+  if (error?.message?.includes('plan_changed') || error?.code === '23505')
+    return 'Der Plan wurde inzwischen geändert. Schließ den Editor und öffne ihn neu.'
+  if (error?.message?.includes('project_booked'))
+    return 'Ein Vorhaben mit Abbuchung vom Spartopf lässt sich nicht entfernen. Öffne es zuerst wieder.'
   if (error?.message?.includes('pot_too_low')) return 'Im Spartopf ist dafür nicht genug.'
   if (error?.message?.includes('close_not_bookable'))
     return 'Dieser Abschluss ist schon gebucht oder hat sich geändert.'
@@ -56,6 +61,9 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const [plans, setPlans] = useState<PfPlan[]>([])
   const [items, setItems] = useState<PfPlanItem[]>([])
   const loadSeq = useRef(0)
+  /** Erst nach einem erfolgreichen Laden darf ein Fehler still bleiben —
+   *  sonst saehe ein Fehlschlag wie "noch kein Plan" aus. */
+  const loadedRef = useRef(false)
 
   const load = useCallback(async (silent = false) => {
     const seq = ++loadSeq.current
@@ -73,8 +81,10 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     const error = planRes.error ?? itemRes.error
     if (error) {
       // Beim stillen Nachladen bleibt der bisherige Stand stehen.
-      if (!silent) setStatus(isMissingSchema(error.code) ? 'missing-schema' : 'error')
+      if (!silent || !loadedRef.current)
+        setStatus(isMissingSchema(error.code) ? 'missing-schema' : 'error')
     } else {
+      loadedRef.current = true
       setPlans(planRes.data ?? [])
       setItems(itemRes.data ?? [])
       setStatus('ready')
@@ -121,7 +131,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   )
 
   const savePlan = useCallback(
-    async (month: string, drafts: PfPlanItemDraft[], dismissed: string[]) => {
+    async (month: string, baseRevision: number | null, drafts: PfPlanItemDraft[], dismissed: string[]) => {
       // Lebensbereiche sind Ausgaben-Hauptkategorien — fehlende jetzt anlegen.
       // Vorhandene gleichen Namens werden wiederverwendet.
       const mains = categories.filter((c) => c.type === 'expense' && !c.parent_id)
@@ -153,7 +163,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       const t = planTotals(resolved)
       const expense = Math.round((t.fixed + t.priorities + t.savings) * 100) / 100
       return write(
-        () => planService.savePlan(month, resolved, dismissed, t.income, expense),
+        () => planService.savePlan(month, baseRevision, resolved, dismissed, t.income, expense),
         'Der Plan konnte nicht gespeichert werden.',
       )
     },

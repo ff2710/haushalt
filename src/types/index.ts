@@ -334,6 +334,8 @@ export interface PfPlan {
   close_carried: number | null
   close_pot_id: string | null
   close_pot_amount: number | null
+  /** Zaehlt jedes Speichern; ein veralteter Stand wird abgelehnt. */
+  revision: number
   /** Vorlagen, die bewusst nicht in diesem Plan stehen (ids). */
   dismissed_sources: string[]
   created_at: string
@@ -376,6 +378,8 @@ export interface PfPlanItem {
   actual_amount: number | null
   /** Was beim Erledigen vom Spartopf abgezogen wurde; null = nichts. */
   pot_booked_amount: number | null
+  /** Von welchem Spartopf abgebucht wurde. */
+  pot_booked_pot_id: string | null
   position: number
   created_at: string
 }

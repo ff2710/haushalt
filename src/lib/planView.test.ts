@@ -13,14 +13,14 @@ const item = (kind: PfPlanItemKind, amount: number, extra: Partial<PfPlanItem> =
   day: null, day_prev_month: false, group_name: '', one_off: false, category_id: null,
   parent_id: null, pot_id: null, pot_amount: null, planned_date: null,
   source_fixed_cost_id: null, source_income_id: null, source_estimate_id: null, source_amount: null,
-  settled: null, done: false, done_at: null, actual_amount: null, pot_booked_amount: null,
+  settled: null, done: false, done_at: null, actual_amount: null, pot_booked_amount: null, pot_booked_pot_id: null,
   position: n, created_at: BEFORE, ...extra,
 })
 const plan = (month: string, extra: Partial<PfPlan> = {}): PfPlan => ({
   id: 'm' + Number(month.slice(5)), owner_id: 'u', year_month: month, planned_income: 0,
   planned_expense: 0, notes: '', check_date: null, checked_at: null, check_accounts: [],
   check_early: {}, close_date: null, close_free: null, close_carried: null, close_pot_id: null,
-  close_pot_amount: null, dismissed_sources: [], created_at: BEFORE, ...extra,
+  close_pot_amount: null, revision: 0, dismissed_sources: [], created_at: BEFORE, ...extra,
 })
 const checked = plan('2027-03', {
   check_date: '2027-03-10', checked_at: CHECKED,

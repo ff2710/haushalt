@@ -19,7 +19,7 @@ const item = (kind: PfPlanItemKind, amount: number, extra: Partial<PfPlanItem> =
   day: null, day_prev_month: false, group_name: '', one_off: false, category_id: null,
   parent_id: null, pot_id: null, pot_amount: null, planned_date: null,
   source_fixed_cost_id: null, source_income_id: null, source_estimate_id: null, source_amount: null,
-  settled: null, done: false, done_at: null, actual_amount: null, pot_booked_amount: null, position: n,
+  settled: null, done: false, done_at: null, actual_amount: null, pot_booked_amount: null, pot_booked_pot_id: null, position: n,
   created_at: '2026-01-01T00:00:00Z', ...extra,
 })
 

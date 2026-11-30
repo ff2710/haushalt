@@ -29,11 +29,12 @@ export const fetchPlanItems = () =>
   )
 
 export const savePlan = (
-  month: string, items: PfPlanItemDraft[], dismissed: string[],
+  month: string, baseRevision: number | null, items: PfPlanItemDraft[], dismissed: string[],
   plannedIncome: number, plannedExpense: number,
 ) =>
   supabase.rpc('pf_save_plan', {
     p_month: month,
+    p_base_revision: baseRevision,
     p_items: items,
     p_dismissed: dismissed,
     p_planned_income: plannedIncome,
