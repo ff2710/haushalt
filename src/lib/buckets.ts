@@ -72,6 +72,23 @@ function resolve(categoryId: string, byId: Map<string, BucketCategory>): Bucket 
   return (parent ?? cat).planning_bucket ?? null
 }
 
+/**
+ * Erstes Glied derselben Kette: Kategorie -> Hauptkategorie. Wer Buchungen
+ * einem Lebensbereich (= Ausgaben-Hauptkategorie) zurechnet, nimmt diese
+ * Funktion, damit Plan, Analyse und 50/30/20 gleich zuordnen.
+ */
+export function mainCategoryResolver(
+  categories: { id: string; parent_id: string | null }[],
+): (categoryId: string | null) => string | null {
+  const byId = new Map(categories.map((c) => [c.id, c]))
+  return (categoryId) => {
+    const cat = categoryId ? byId.get(categoryId) : undefined
+    if (!cat) return null
+    // Elternteil nicht auffindbar: die Kategorie gilt selbst als Hauptkategorie.
+    return cat.parent_id && byId.has(cat.parent_id) ? cat.parent_id : cat.id
+  }
+}
+
 export interface BucketTotals {
   fix: number
   freizeit: number

@@ -297,3 +297,89 @@ export interface ImportRow {
   /** Entscheidung des Menschen im Review-Screen. */
   include: boolean
 }
+
+// ── Monatsplan ──────────────────────────────────────────────────────────────
+
+export type PfPlanItemKind = 'income' | 'fixed' | 'area' | 'project' | 'saving'
+
+/** Ein Kontostand, wie er beim Check eingetragen wurde (Momentaufnahme). */
+export interface PfCheckAccount {
+  account_id: string
+  name: string
+  /** Bei Konten: Stand (im Minus negativ). Bei Kreditkarten: offener Saldo. */
+  amount: number
+  is_credit: boolean
+}
+
+/** Eine Zeile je Person und Monat (pf_monthly_plan). */
+export interface PfPlan {
+  id: string
+  owner_id: string
+  year_month: string
+  planned_income: number
+  planned_expense: number
+  notes: string
+  /** null = kein Kontostand eingetragen. */
+  check_date: string | null
+  check_accounts: PfCheckAccount[]
+  /** Haken fuer Einnahmen des FOLGEMONATS, die schon da sind. Schluessel siehe
+   *  earlyKey in lib/plan.ts. */
+  check_early: Record<string, boolean>
+  close_date: string | null
+  /** Frei auf dem Konto beim Abschluss; darf negativ sein. */
+  close_free: number | null
+  /** Davon aus dem Vormonat liegen geblieben; darf negativ sein. */
+  close_carried: number | null
+  close_pot_id: string | null
+  close_pot_amount: number | null
+  created_at: string
+}
+
+export interface PfPlanItem {
+  id: string
+  owner_id: string
+  plan_id: string
+  kind: PfPlanItemKind
+  name: string
+  /** Bei Vorhaben: Gesamtkosten (inklusive Topf-Anteil). */
+  amount: number
+  /** Eingangs-, Abbuchungs- bzw. Ueberweisungstag (1–31). */
+  day: number | null
+  /** Einnahme geht schon im Vormonat ein und zaehlt trotzdem zu diesem Monat. */
+  day_prev_month: boolean
+  /** Gruppe der Fixkosten. */
+  group_name: string
+  /** Nur in diesem Monat (wird nicht in den naechsten uebernommen). */
+  one_off: boolean
+  /** Lebensbereich: die Ausgaben-Hauptkategorie dahinter. */
+  category_id: string | null
+  /** Vorhaben: der Lebensbereich-Posten, zu dem es gehoert. */
+  parent_id: string | null
+  pot_id: string | null
+  /** Vorhaben: Anteil, der aus dem Spartopf kommt. */
+  pot_amount: number | null
+  planned_date: string | null
+  source_fixed_cost_id: string | null
+  source_income_id: string | null
+  source_estimate_id: string | null
+  /** Betrag der Vorlage, als der Posten entstand — zeigt spaetere Aenderungen. */
+  source_amount: number | null
+  /** Eigener Haken im Check; null = Vorschlag aus dem Tag. */
+  settled: boolean | null
+  /** Vorhaben erledigt. */
+  done: boolean
+  actual_amount: number | null
+  /** Topf-Anteil schon vom Spartopf abgezogen. */
+  pot_booked: boolean
+  position: number
+  created_at: string
+}
+
+/** Die planbaren Felder eines Postens — ohne Zustand (Haken, erledigt). */
+export type PfPlanItemDraft = Pick<
+  PfPlanItem,
+  | 'id' | 'kind' | 'name' | 'amount' | 'day' | 'day_prev_month' | 'group_name' | 'one_off'
+  | 'category_id' | 'parent_id' | 'pot_id' | 'pot_amount' | 'planned_date'
+  | 'source_fixed_cost_id' | 'source_income_id' | 'source_estimate_id' | 'source_amount'
+  | 'position'
+>
