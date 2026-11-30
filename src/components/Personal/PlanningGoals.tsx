@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { usePersonal } from '../../context/PersonalContext'
 import { formatMoney, todayISO } from '../../lib/utils'
 import { indexToMonth, monthIndex } from '../../lib/forecast'
@@ -9,7 +9,12 @@ import {
   bucketTotals,
   type Bucket,
 } from '../../lib/buckets'
-import { Bar, Hint, SectionHead, card } from './planningShared'
+import { formatMonth } from '../../lib/format'
+import { Group, Row } from '../ui/List'
+import EmptyState from '../ui/EmptyState'
+import CategorySheet from './CategorySheet'
+import { Bar, Info, SectionHead, card } from './planningShared'
+import type { PfCategory } from '../../types'
 
 // 50/30/20: wohin das Einkommen geht, gemessen an den drei Toepfen.
 //
@@ -28,7 +33,8 @@ const BUCKET_STYLE: Record<Bucket, { bar: string; dot: string }> = {
 }
 
 export default function PlanningGoals() {
-  const { categories, transactions: rows, txError } = usePersonal()
+  const { categories, transactions: rows, txError, reload } = usePersonal()
+  const [editing, setEditing] = useState<PfCategory | null>(null)
 
   const months = useMemo(() => {
     const now = monthIndex(todayISO().slice(0, 7))
@@ -52,26 +58,38 @@ export default function PlanningGoals() {
     (c) => !c.parent_id && c.type === 'expense' && !c.planning_bucket,
   )
 
+  // Zuordnen geht direkt hier — ohne erst die Kategorien-Seite zu suchen.
+  const assign = unassignedCats.length > 0 && (
+    <Group header="Noch ohne Gruppe" footer="Antippen und eine Gruppe wählen.">
+      {unassignedCats.map((c) => (
+        <Row key={c.id} title={c.name} chevron onClick={() => setEditing(c)} />
+      ))}
+    </Group>
+  )
+  const sheet = (
+    <CategorySheet open={editing !== null} onClose={() => setEditing(null)} category={editing} type="expense" parentId={null} />
+  )
+
   if (txError) {
     return (
-      <p className="px-1 text-footnote leading-snug text-negative">
-        Die Umsätze konnten nicht vollständig geladen werden.
-      </p>
+      <EmptyState
+        title="Nicht vollständig geladen"
+        text="Ohne alle Buchungen wären die Anteile falsch."
+        action={{ label: 'Erneut laden', onClick: () => void reload() }}
+      />
     )
   }
 
   if (assigned === 0) {
     return (
-      <section>
-        <SectionHead title="50 / 30 / 20" />
-        <div className={card}>
-          <p className="px-4 py-5 text-footnote leading-snug text-label2">
-            Noch keine Kategorie einem Topf zugeordnet. Öffne unter „Kategorien" eine
-            Hauptkategorie und wähle dort ihren Planungs-Topf — Fixkosten, Freizeit oder
-            Sparen. Danach steht hier, wie dein Einkommen sich tatsächlich aufteilt.
-          </p>
-        </div>
-      </section>
+      <div className="space-y-6">
+        <EmptyState
+          title="Ziele 50 / 30 / 20"
+          text="Gib deinen Kategorien eine Gruppe: Fixkosten, Freizeit oder Sparen. Dann siehst du, wie sich dein Einkommen aufteilt."
+        />
+        {assign}
+        {sheet}
+      </div>
     )
   }
 
@@ -83,9 +101,8 @@ export default function PlanningGoals() {
         <SectionHead title={`Diesen Monat — Ziel 50 / 30 / 20`} />
         <div className={`${card} p-4`}>
           {noIncome ? (
-            <p className="text-footnote leading-snug text-label2">
-              Für diesen Monat sind noch keine Einnahmen erfasst. Die Anteile beziehen sich
-              auf das Einkommen — ohne das gibt es nichts zu teilen.
+            <p className="text-footnote text-label2">
+              Für diesen Monat ist noch keine Einnahme gebucht. Die Anteile messen am Einkommen.
             </p>
           ) : (
             <ul className="space-y-4">
@@ -121,14 +138,14 @@ export default function PlanningGoals() {
           )}
 
           {current.totals.unassigned > 0 && (
-            <p className="mt-4 rounded-xl bg-fill/10 px-3 py-2.5 text-caption leading-snug text-label2">
-              {formatMoney(current.totals.unassigned)} liegen in Kategorien ohne Topf und
-              fehlen deshalb oben. Betroffen:{' '}
-              {unassignedCats.map((c) => c.name).join(', ') || 'ohne Kategorie gebuchte Ausgaben'}.
+            <p className="mt-4 text-footnote text-label2">
+              {formatMoney(current.totals.unassigned)} sind keiner Gruppe zugeordnet und fehlen oben.
             </p>
           )}
         </div>
       </section>
+
+      {assign}
 
       {/* ── Verlauf ─────────────────────────────────────────────────────────
           Der eigentliche Punkt dieser Ansicht: ob es besser wird. */}
@@ -136,36 +153,25 @@ export default function PlanningGoals() {
         <SectionHead title={`Verlauf über ${MONTHS_BACK} Monate`} />
         <div className={`${card} p-4`}>
           <ul className="space-y-3">
-            {series.map(({ month, totals, statuses }) => {
-              const label = new Date(`${month}-01T00:00:00`).toLocaleDateString('de-DE', {
-                month: 'short',
-                year: '2-digit',
-              })
-              return (
-                <li key={month} className="flex items-center gap-3">
-                  <span className="w-14 shrink-0 text-caption tabular-nums text-label2">{label}</span>
-                  {totals.income <= 0 ? (
-                    <span className="flex-1 text-caption text-label2">keine Einnahmen</span>
-                  ) : (
-                    <>
-                      <span className="flex h-3 flex-1 overflow-hidden rounded-full bg-fill/10">
-                        {statuses.map((s) => (
-                          <span
-                            key={s.bucket}
-                            className={BUCKET_STYLE[s.bucket].bar}
-                            style={{ width: `${Math.min(100, s.share)}%` }}
-                            title={`${BUCKET_LABEL[s.bucket]} ${s.share} %`}
-                          />
-                        ))}
-                      </span>
-                      <span className="w-24 shrink-0 text-right text-caption2 tabular-nums text-label2">
-                        {statuses.map((s) => Math.round(s.share)).join(' / ')}
-                      </span>
-                    </>
-                  )}
-                </li>
-              )
-            })}
+            {series.map(({ month, totals, statuses }) => (
+              <li key={month}>
+                <div className="flex items-baseline justify-between gap-3 text-footnote">
+                  <span className="text-label">{formatMonth(month)}</span>
+                  <span className="tabular-nums text-label2">
+                    {totals.income <= 0
+                      ? 'keine Einnahme gebucht'
+                      : statuses.map((s) => `${BUCKET_LABEL[s.bucket]} ${Math.round(s.share)} %`).join(' · ')}
+                  </span>
+                </div>
+                {totals.income > 0 && (
+                  <span className="mt-1 flex h-2 overflow-hidden rounded-full bg-fill/10" aria-hidden>
+                    {statuses.map((s) => (
+                      <span key={s.bucket} className={BUCKET_STYLE[s.bucket].bar} style={{ width: `${Math.min(100, s.share)}%` }} />
+                    ))}
+                  </span>
+                )}
+              </li>
+            ))}
           </ul>
           <div className="mt-3 flex flex-wrap gap-3 border-t border-sep pt-3">
             {(Object.keys(BUCKET_LABEL) as Bucket[]).map((b) => (
@@ -178,11 +184,11 @@ export default function PlanningGoals() {
         </div>
       </section>
 
-      <Hint>
-        Die Anteile messen am Einkommen des jeweiligen Monats, nicht an den Ausgaben — sonst
-        ergäben sie immer 100 Prozent und die Aussage wäre weg. Schuldentilgung zählt zum
-        Sparen: ein getilgter Euro erhöht dein Vermögen wie ein gesparter.
-      </Hint>
+      <Info title="Wie wird gerechnet?">
+        Die Anteile messen am gebuchten Einkommen des jeweiligen Monats, nicht an den Ausgaben.
+        Getilgtes zählt zu „Sparen“, wenn seine Kategorie dieser Gruppe zugeordnet ist.
+      </Info>
+      {sheet}
     </div>
   )
 }

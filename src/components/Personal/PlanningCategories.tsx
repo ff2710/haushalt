@@ -11,7 +11,8 @@ import CategorySheet from './CategorySheet'
 import { EmptyRow, SectionHead, card, rowCls, sep } from './planningShared'
 import type { PfCategory, PfCategoryType } from '../../types'
 
-// Die Struktur, auf der Budgets, Analyse und die 50/30/20-Toepfe aufsetzen.
+// Die Struktur, auf der Monatsplan, Budgets, Analyse und die 50/30/20-Ziele
+// aufsetzen.
 
 export default function PlanningCategories() {
   const { categories, monthTransactions, txError } = usePersonal()

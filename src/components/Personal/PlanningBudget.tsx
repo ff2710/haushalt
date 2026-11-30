@@ -1,179 +1,103 @@
 import { useState } from 'react'
 import { usePersonal } from '../../context/PersonalContext'
-import { ChevronRightIcon } from '../ui/Icon'
 import { formatMoney, todayISO } from '../../lib/utils'
+import { formatMonth } from '../../lib/format'
 import { monthlyContribution, recurringAmountForMonth } from '../../lib/forecast'
+import { deleteWithUndo } from '../../lib/deleteWithUndo'
+import { Group, Row, SwipeRow } from '../ui/List'
+import AddButton from '../ui/AddButton'
 import FixedCostSheet, { CADENCES } from './FixedCostSheet'
 import IncomeSheet from './IncomeSheet'
 import EstimateSheet from './EstimateSheet'
-import { EmptyRow, SectionHead, card, rowCls, sep } from './planningShared'
 import type { PfFixedCost, PfRecurringIncome, PfVariableEstimate } from '../../types'
 
 const cadenceLabel = (c: string) => CADENCES.find((x) => x.id === c)?.label ?? c
 
-// Was jeden Monat fest rein- und rausgeht. Speist die Prognose in der
-// Uebersicht und damit den Betrag, den die Kaskade verteilt.
+// Einnahmen und Fixkosten: die Vorlagen, aus denen ein neuer Monatsplan
+// entsteht.
+
+/** null = zu, 'new' = neuer Eintrag. */
+type Editing<T> = T | 'new' | null
+const row = <T,>(e: Editing<T>) => (e === 'new' ? null : e)
 
 export default function PlanningBudget() {
-  const { fixedCosts, incomes, estimates } = usePersonal()
+  const { fixedCosts, incomes, estimates, deleteFixedCost, deleteIncome, deleteEstimate } = usePersonal()
 
-  const [fixedOpen, setFixedOpen] = useState(false)
-  const [fixedEdit, setFixedEdit] = useState<PfFixedCost | null>(null)
-  const [incomeOpen, setIncomeOpen] = useState(false)
-  const [incomeEdit, setIncomeEdit] = useState<PfRecurringIncome | null>(null)
-  const [estOpen, setEstOpen] = useState(false)
-  const [estEdit, setEstEdit] = useState<PfVariableEstimate | null>(null)
+  const [fixed, setFixed] = useState<Editing<PfFixedCost>>(null)
+  const [income, setIncome] = useState<Editing<PfRecurringIncome>>(null)
+  const [estimate, setEstimate] = useState<Editing<PfVariableEstimate>>(null)
 
   const month = todayISO().slice(0, 7)
+  const empty = (text: string) => <Row title={text} titleClass="text-label2" />
 
   return (
     <div className="space-y-6">
-      {/* ── Regelmäßige Einnahmen ─────────────────────────────────────────── */}
-      <section>
-        <SectionHead title={'Regelmäßige Einnahmen'} add={{
-          label: 'Einnahme hinzufügen',
-          onClick: () => {
-            setIncomeEdit(null)
-            setIncomeOpen(true)
-          },
-        }} />
-        <div className={card}>
-          {incomes.length === 0
-            ? <EmptyRow>Noch keine Einnahmen hinterlegt</EmptyRow>
-            : incomes.map((inc, i) => {
-                const active = recurringAmountForMonth(inc, month) > 0
-                return (
-                  <div key={inc.id}>
-                    {i > 0 && sep}
-                    <button
-                      onClick={() => {
-                        setIncomeEdit(inc)
-                        setIncomeOpen(true)
-                      }}
-                      className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-body font-medium text-label">
-                          {inc.name || 'Ohne Namen'}
-                        </span>
-                        <span className="mt-0.5 block text-caption text-label2">
-                          ab {inc.start_month}
-                          {inc.end_month ? ` bis ${inc.end_month}` : ''}
-                          {!active && ' · zählt diesen Monat nicht'}
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        <span
-                          className={
-                            'text-body font-semibold tabular-nums ' +
-                            (active ? 'text-positive' : 'text-label2')
-                          }
-                        >
-                          {formatMoney(Number(inc.amount))}
-                        </span>
-                        <ChevronRightIcon size={14} strokeWidth={2.5} className="text-label3" />
-                      </span>
-                    </button>
-                  </div>
-                )
-              })}
-        </div>
-      </section>
+      <p className="px-4 text-footnote text-label2">
+        Daraus wird ein neuer Monatsplan vorausgefüllt. Bestehende Pläne änderst du im Plan selbst.
+      </p>
 
-      {/* ── Fixkosten ─────────────────────────────────────────────────────── */}
-      <section>
-        <SectionHead title={'Fixkosten'} add={{
-          label: 'Fixkosten hinzufügen',
-          onClick: () => {
-            setFixedEdit(null)
-            setFixedOpen(true)
-          },
-        }} />
-        <div className={card}>
-          {fixedCosts.length === 0
-            ? <EmptyRow>Noch keine Fixkosten hinterlegt</EmptyRow>
-            : fixedCosts.map((fc, i) => {
-                const monthly = monthlyContribution(fc, month)
-                return (
-                  <div key={fc.id}>
-                    {i > 0 && sep}
-                    <button
-                      onClick={() => {
-                        setFixedEdit(fc)
-                        setFixedOpen(true)
-                      }}
-                      className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-body font-medium text-label">
-                          {fc.name}
-                        </span>
-                        <span className="mt-0.5 block text-caption text-label2">
-                          {cadenceLabel(fc.cadence)}
-                          {fc.cadence !== 'monthly' && fc.due_month ? ` · fällig ${fc.due_month}` : ''}
-                          {!fc.active && ' · inaktiv'}
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        <span className="text-right">
-                          <span className="block text-body font-semibold tabular-nums text-label">
-                            {formatMoney(Number(fc.amount))}
-                          </span>
-                          {/* Bei nicht-monatlichen Posten zeigt der Monatsbeitrag,
-                              was tatsächlich in die Prognose einfließt. */}
-                          {fc.cadence !== 'monthly' && monthly > 0 && (
-                            <span className="block text-caption2 text-label2">
-                              {formatMoney(monthly)} / Monat
-                            </span>
-                          )}
-                        </span>
-                        <ChevronRightIcon size={14} strokeWidth={2.5} className="text-label3" />
-                      </span>
-                    </button>
-                  </div>
-                )
-              })}
-        </div>
-      </section>
+      <Group header="Einnahmen" action={<AddButton label="Einnahme hinzufügen" onClick={() => setIncome('new')} />}>
+        {incomes.length === 0 ? empty('Noch keine Einnahmen') : incomes.map((i) => (
+          <SwipeRow
+            key={i.id}
+            onDelete={() => deleteWithUndo(i.id, `Einnahme „${i.name}“ gelöscht`, () => deleteIncome(i.id))}
+          >
+            <Row
+              title={i.name || 'Ohne Namen'}
+              subtitle={[
+                `Ab ${formatMonth(i.start_month)}`,
+                i.end_month ? `bis ${formatMonth(i.end_month)}` : '',
+                recurringAmountForMonth(i, month) > 0 ? '' : '· zählt diesen Monat nicht',
+              ].filter(Boolean).join(' ')}
+              value={formatMoney(Number(i.amount))}
+              valueClass="text-label"
+              chevron
+              onClick={() => setIncome(i)}
+            />
+          </SwipeRow>
+        ))}
+      </Group>
 
-      {/* ── Variable Schätzposten ─────────────────────────────────────────── */}
-      <section>
-        <SectionHead title={'Variable Schätzposten'} add={{
-          label: 'Schätzposten hinzufügen',
-          onClick: () => {
-            setEstEdit(null)
-            setEstOpen(true)
-          },
-        }} />
-        <div className={card}>
-          {estimates.length === 0
-            ? <EmptyRow>Noch keine Schätzposten</EmptyRow>
-            : estimates.map((est, i) => (
-                <div key={est.id}>
-                  {i > 0 && sep}
-                  <button
-                    onClick={() => {
-                      setEstEdit(est)
-                      setEstOpen(true)
-                    }}
-                    className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
-                  >
-                    <span className="truncate text-body font-medium text-label">{est.name}</span>
-                    <span className="flex shrink-0 items-center gap-1.5">
-                      <span className="text-body font-semibold tabular-nums text-label">
-                        {formatMoney(Number(est.amount))}
-                      </span>
-                      <ChevronRightIcon size={14} strokeWidth={2.5} className="text-label3" />
-                    </span>
-                  </button>
-                </div>
-              ))}
-        </div>
-      </section>
+      <Group header="Fixkosten" action={<AddButton label="Fixkosten hinzufügen" onClick={() => setFixed('new')} />}>
+        {fixedCosts.length === 0 ? empty('Noch keine Fixkosten') : fixedCosts.map((f) => {
+          const monthly = monthlyContribution(f, month)
+          return (
+            <SwipeRow
+              key={f.id}
+              onDelete={() => deleteWithUndo(f.id, `„${f.name}“ gelöscht`, () => deleteFixedCost(f.id))}
+            >
+              <Row
+                title={f.name}
+                subtitle={[
+                  cadenceLabel(f.cadence),
+                  f.cadence !== 'monthly' && f.due_month ? `fällig ${formatMonth(f.due_month)}` : '',
+                  f.cadence !== 'monthly' && monthly > 0 ? `${formatMoney(monthly)} diesen Monat` : '',
+                  f.active ? '' : 'pausiert',
+                ].filter(Boolean).join(' · ')}
+                value={formatMoney(Number(f.amount))}
+                valueClass="text-label"
+                chevron
+                onClick={() => setFixed(f)}
+              />
+            </SwipeRow>
+          )
+        })}
+      </Group>
 
-      <FixedCostSheet open={fixedOpen} onClose={() => setFixedOpen(false)} fixedCost={fixedEdit} />
-      <IncomeSheet open={incomeOpen} onClose={() => setIncomeOpen(false)} income={incomeEdit} />
-      <EstimateSheet open={estOpen} onClose={() => setEstOpen(false)} estimate={estEdit} />
+      <Group header="Schätzposten" action={<AddButton label="Schätzposten hinzufügen" onClick={() => setEstimate('new')} />}>
+        {estimates.length === 0 ? empty('Noch keine Schätzposten') : estimates.map((e) => (
+          <SwipeRow
+            key={e.id}
+            onDelete={() => deleteWithUndo(e.id, `„${e.name}“ gelöscht`, () => deleteEstimate(e.id))}
+          >
+            <Row title={e.name} value={formatMoney(Number(e.amount))} valueClass="text-label" chevron onClick={() => setEstimate(e)} />
+          </SwipeRow>
+        ))}
+      </Group>
+
+      <FixedCostSheet open={fixed !== null} onClose={() => setFixed(null)} fixedCost={row(fixed)} />
+      <IncomeSheet open={income !== null} onClose={() => setIncome(null)} income={row(income)} />
+      <EstimateSheet open={estimate !== null} onClose={() => setEstimate(null)} estimate={row(estimate)} />
     </div>
   )
 }

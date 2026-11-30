@@ -1,35 +1,40 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { usePersonal } from '../../context/PersonalContext'
+import { usePlan } from '../../context/PlanContext'
 import { formatMoney, todayISO } from '../../lib/utils'
+import { formatMonth } from '../../lib/format'
 import { computeForecast } from '../../lib/forecast'
 import { expenseTotalsByMonth } from '../../lib/balances'
 import { runCascade, type CascadeStepResult } from '../../lib/cascade'
-import { ChevronRightIcon } from '../ui/Icon'
-import { Bar, Hint, SectionHead, card, rowCls, sep } from './planningShared'
+import { planTotals } from '../../lib/plan'
+import { deleteWithUndo } from '../../lib/deleteWithUndo'
+import { Group, Row, SwipeRow } from '../ui/List'
+import AddButton from '../ui/AddButton'
+import { Bar } from './planningShared'
 import StepSheet from './StepSheet'
 import type { PfAllocationStep } from '../../types'
 
-// Die Kaskade: was diesen Monat voraussichtlich uebrig bleibt, der Reihe nach
-// verteilt. Rein rechnerisch — hier wird nichts gebucht.
-//
-// Was eine Stufe nicht bekommt, bleibt sichtbar offen. Eine Kaskade, die
-// gefuellte Zeilen zeigt, wo das Geld nicht reicht, waere schlimmer als keine.
+// Die Verteilung: die Sparsumme aus dem Monatsplan, der Reihe nach auf Stufen
+// verteilt. Ohne Plan rechnet sie mit der Prognose. Rein rechnerisch — hier
+// wird nichts gebucht. Was eine Stufe nicht bekommt, bleibt sichtbar offen.
 
 const KIND_HINT: Record<string, string> = {
-  fixed: 'fester Betrag',
-  percent: 'Anteil vom Restgeld',
-  debts: 'verteilt auf die Schulden',
-  pots: 'verteilt auf die Töpfe',
-  rest: 'was übrig bleibt',
+  fixed: 'Fester Betrag',
+  percent: 'Anteil',
+  debts: 'Auf die Schulden',
+  pots: 'Auf die Spartöpfe',
+  rest: 'Was übrig bleibt',
 }
 
 export default function PlanningCascade() {
-  const { fixedCosts, incomes, estimates, pots, debts, allocationSteps, transactions } =
+  const { fixedCosts, incomes, estimates, pots, debts, allocationSteps, transactions, deleteStep } =
     usePersonal()
+  const { planFor, itemsFor, status } = usePlan()
 
   const month = todayISO().slice(0, 7)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editing, setEditing] = useState<PfAllocationStep | null>(null)
+  const planned = status === 'ready' && planFor(month) ? planTotals(itemsFor(month)).savings : null
 
   const expenseTotals = useMemo(() => expenseTotalsByMonth(transactions), [transactions])
 
@@ -47,9 +52,10 @@ export default function PlanningCascade() {
     [fixedCosts, incomes, estimates, expenseTotals, month],
   )
 
+  const available = planned ?? forecast.leftover
   const result = useMemo(
-    () => runCascade(forecast.leftover, allocationSteps, pots, debts),
-    [forecast.leftover, allocationSteps, pots, debts],
+    () => runCascade(available, allocationSteps, pots, debts),
+    [available, allocationSteps, pots, debts],
   )
 
   const open = (step: PfAllocationStep | null) => {
@@ -62,160 +68,92 @@ export default function PlanningCascade() {
   const fullStep = (id: string) => allocationSteps.find((s) => s.id === id) ?? null
 
   const stepLine = (r: CascadeStepResult) => {
-    const share = r.needed && r.needed > 0 ? r.allocated / r.needed : 1
-    return (
-      <div key={r.step.id}>
-        <button
-          onClick={() => open(fullStep(r.step.id))}
-          className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
-        >
-          <span className="min-w-0 flex-1">
-            <span className="flex items-baseline justify-between gap-3">
-              <span className="truncate text-body font-medium text-label">{r.step.name}</span>
-              <span
-                className={
-                  'shrink-0 text-body font-semibold tabular-nums ' +
-                  (r.allocated > 0 ? 'text-label' : 'text-label2')
-                }
-              >
-                {formatMoney(r.allocated)}
-              </span>
-            </span>
-
-            {r.needed !== null && r.needed > 0 && (
-              <span className="mt-1.5 block">
-                <Bar ratio={share} className={r.short ? 'bg-warning/100' : 'bg-tint'} />
-              </span>
-            )}
-
-            <span className="mt-1 block text-caption text-label2">
-              {r.short ? (
-                <span className="text-warning">
-                  {formatMoney((r.needed ?? 0) - r.allocated)} fehlen —{' '}
-                  {KIND_HINT[r.step.kind]}
-                </span>
-              ) : (
-                KIND_HINT[r.step.kind]
-              )}
-              {r.step.kind === 'percent' && r.step.percent != null && ` · ${r.step.percent} %`}
-            </span>
-
-            {/* Bei Toepfen und Schulden zeigt sich erst hier, wer was bekommt. */}
-            {r.shares.length > 0 && (
-              <span className="mt-1.5 block space-y-0.5">
-                {r.shares.map((sh) => (
-                  <span key={sh.id} className="flex justify-between gap-3 text-caption">
-                    <span className="truncate text-label2">{sh.name}</span>
-                    <span className="shrink-0 tabular-nums text-label2">
-                      {formatMoney(sh.allocated)}
-                      {sh.remainingAfter > 0 && (
-                        <span className="text-label2"> · noch {formatMoney(sh.remainingAfter)}</span>
-                      )}
-                    </span>
-                  </span>
-                ))}
-              </span>
-            )}
+    const full = fullStep(r.step.id)
+    const details = [
+      r.short ? `${formatMoney((r.needed ?? 0) - r.allocated)} fehlen` : null,
+      KIND_HINT[r.step.kind],
+      r.step.kind === 'percent' && r.step.percent != null ? `${String(r.step.percent).replace('.', ',')} %` : null,
+    ].filter(Boolean)
+    return stepRow(
+      r.step.id, r.step.name,
+      <>
+        {r.needed !== null && r.needed > 0 && (
+          <span className="my-1 block" aria-hidden>
+            <Bar ratio={r.allocated / r.needed} className={r.short ? 'bg-warning' : 'bg-tint'} />
           </span>
-          <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-label3" />
-        </button>
-      </div>
+        )}
+        <span className={r.short ? 'text-warning' : ''}>{details.join(' · ')}</span>
+        {/* Bei Toepfen und Schulden zeigt sich erst hier, wer was bekommt. */}
+        {r.shares.map((sh) => (
+          <span key={sh.id} className="mt-0.5 flex justify-between gap-3">
+            <span className="min-w-0 truncate">{sh.name}</span>
+            <span className="flex-none tabular-nums">
+              {formatMoney(sh.allocated)}
+              {sh.remainingAfter > 0 && ` · noch ${formatMoney(sh.remainingAfter)}`}
+            </span>
+          </span>
+        ))}
+      </>,
+      formatMoney(r.allocated), full,
     )
   }
 
+  const stepRow = (
+    id: string, name: string, subtitle: ReactNode, value: string | undefined,
+    step: PfAllocationStep | null,
+  ) => (
+    <SwipeRow
+      key={id}
+      onDelete={() => deleteWithUndo(id, `Stufe „${name}“ gelöscht`, () => deleteStep(id))}
+    >
+      <Row title={name} subtitle={subtitle} value={value} valueClass="text-label" chevron onClick={() => open(step)} />
+    </SwipeRow>
+  )
+
+  const paused = allocationSteps.filter((s) => !s.active)
+
   return (
     <div className="space-y-6">
-      {/* ── Was zu verteilen ist ──────────────────────────────────────────── */}
-      <section>
-        <SectionHead title="Zu verteilen diesen Monat" />
-        <div className={`${card} p-4`}>
-          <p
-            className={
-              'text-title1 font-semibold leading-none tracking-[-0.6px] tabular-nums ' +
-              (result.input > 0 ? 'text-label' : 'text-negative')
-            }
-          >
-            {formatMoney(result.input)}
-          </p>
-          <p className="mt-1.5 text-caption leading-snug text-label2">
-            Erwartete Einnahmen {formatMoney(forecast.expectedIncome)} − Fixkosten{' '}
-            {formatMoney(forecast.fixedMonthly)} − variable Schätzung{' '}
-            {formatMoney(forecast.variableEstimate)}
-          </p>
-          {forecast.leftover < 0 && (
-            <p className="mt-2 rounded-xl bg-negative/10 px-3 py-2.5 text-caption leading-snug text-negative">
-              Rechnerisch bleibt nichts übrig — die Planung geht {formatMoney(-forecast.leftover)}{' '}
-              ins Minus. Die Kaskade verteilt deshalb nichts, statt Beträge zu erfinden.
-            </p>
-          )}
-        </div>
+      <section className="rounded-2xl bg-surface p-5 text-center">
+        <p className="text-footnote text-label2">
+          {planned !== null ? `Sparen laut Plan ${formatMonth(month)}` : 'Voraussichtlich übrig'}
+        </p>
+        <p className={`mt-1 text-amount font-bold tabular-nums tracking-tight ${result.input > 0 ? 'text-label' : 'text-label2'}`}>
+          {formatMoney(result.input)}
+        </p>
+        <p className="mt-1 text-footnote text-label2">
+          {planned !== null
+            ? planned > 0
+              ? 'Den Betrag änderst du im Plan unter „Sparen“.'
+              : 'Im Plan ist unter „Sparen“ noch nichts eingetragen.'
+            : `Einnahmen ${formatMoney(forecast.expectedIncome)} − Fixkosten ${formatMoney(forecast.fixedMonthly)} − Schätzposten ${formatMoney(forecast.variableEstimate)}. Mit einem Monatsplan zählt dessen Sparbetrag.`}
+        </p>
       </section>
 
-      {/* ── Die Stufen ────────────────────────────────────────────────────── */}
-      <section>
-        <SectionHead
-          title="Stufen"
-          add={{ label: 'Stufe hinzufügen', onClick: () => open(null) }}
-        />
-        <div className={card}>
-          {allocationSteps.length === 0 ? (
-            <p className="px-4 py-4 text-subhead text-label2">Noch keine Stufen</p>
-          ) : (
-            result.steps.map((r, i) => (
-              <div key={r.step.id}>
-                {i > 0 && sep}
-                {stepLine(r)}
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* Inaktive Stufen laufen nicht mit, sollen aber auffindbar bleiben. */}
-        {allocationSteps.some((s) => !s.active) && (
-          <div className={`${card} mt-2`}>
-            {allocationSteps
-              .filter((s) => !s.active)
-              .map((s, i) => (
-                <div key={s.id}>
-                  {i > 0 && sep}
-                  <button
-                    onClick={() => open(s)}
-                    className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
-                  >
-                    <span className="truncate text-subhead text-label2">{s.name} · pausiert</span>
-                    <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-label3" />
-                  </button>
-                </div>
-              ))}
-          </div>
+      <Group
+        header="Der Reihe nach"
+        action={<AddButton label="Stufe hinzufügen" onClick={() => open(null)} />}
+        footer="Eine Vorschau, keine Buchung. Spartöpfe und Schulden bleiben, wie du sie eingetragen hast."
+      >
+        {allocationSteps.length === paused.length ? (
+          <Row title="Keine aktive Stufe" titleClass="text-label2" />
+        ) : (
+          result.steps.map(stepLine)
         )}
-      </section>
+      </Group>
 
-      {/* ── Ergebnis ──────────────────────────────────────────────────────── */}
-      <section>
-        <div className={`${card} p-4`}>
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-subhead text-label2">Nach allen Stufen übrig</span>
-            <span className="text-body font-semibold tabular-nums text-label">
-              {formatMoney(result.leftover)}
-            </span>
-          </div>
-          {result.shortfall > 0 && (
-            <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-sep pt-2">
-              <span className="text-subhead text-warning">Insgesamt zu wenig</span>
-              <span className="text-body font-semibold tabular-nums text-warning">
-                {formatMoney(result.shortfall)}
-              </span>
-            </div>
-          )}
-        </div>
-      </section>
+      {paused.length > 0 && (
+        <Group header="Pausiert">
+          {paused.map((s) => stepRow(s.id, s.name, KIND_HINT[s.kind], undefined, s))}
+        </Group>
+      )}
 
-      <Hint>
-        Eine Vorschau, keine Buchung: die Kaskade zeigt, wohin das Geld nach Plan ginge.
-        Töpfe und Schulden verändert sie nicht — deren Stand trägst du ein, wenn er sich
-        wirklich ändert.
-      </Hint>
+      <Group>
+        <Row title="Übrig nach allen Stufen" value={formatMoney(result.leftover)} valueClass="text-label" />
+        {result.shortfall > 0 && (
+          <Row title="Insgesamt zu wenig" value={formatMoney(result.shortfall)} valueClass="text-warning" />
+        )}
+      </Group>
 
       <StepSheet open={sheetOpen} onClose={() => setSheetOpen(false)} step={editing} />
     </div>

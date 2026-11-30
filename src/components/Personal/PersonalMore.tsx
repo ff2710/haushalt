@@ -1,24 +1,61 @@
 import type { ComponentType } from 'react'
 import { useOpenSettings } from '../../lib/settingsAccess'
+import { usePersonal } from '../../context/PersonalContext'
 import Page from '../ui/Page'
 import SettingsButton from '../ui/SettingsButton'
 import { Group, Row } from '../ui/List'
+import { SkeletonBlock } from '../ui/Skeleton'
 import { CalendarIcon, ChartIcon, GearIcon, TransactionsIcon, WalletIcon } from '../ui/Icon'
 import Analysis from './Analysis'
 import Transactions from './Transactions'
-import Planning from './Planning'
 import Accounts from './Accounts'
+import PlanningPots from './PlanningPots'
+import PlanningDebts from './PlanningDebts'
+import PlanningBudget from './PlanningBudget'
+import PlanningCascade from './PlanningCascade'
+import PlanningCategories from './PlanningCategories'
+import PlanningGoals from './PlanningGoals'
 
-// "Mehr": alles Private, das man bei Bedarf aufruft.
+// "Mehr": alles Private, das man bei Bedarf aufruft. Jede Seite ist von hier
+// einen Tipp entfernt — keine Unter-Navigation darunter.
 
-const PAGES = [
-  { id: 'transactions', title: 'Umsätze',  Icon: TransactionsIcon, Content: Transactions },
-  { id: 'analysis',     title: 'Analyse',  Icon: ChartIcon,        Content: Analysis },
-  { id: 'planning',     title: 'Planung',  Icon: CalendarIcon,     Content: Planning },
-  { id: 'accounts',     title: 'Konten',   Icon: WalletIcon,       Content: Accounts },
-] as const satisfies readonly { id: string; title: string; Icon: ComponentType<{ size?: number }>; Content: ComponentType }[]
+interface PageDef {
+  id: string
+  title: string
+  Icon?: ComponentType<{ size?: number }>
+  Content: ComponentType
+}
 
-export type MorePage = (typeof PAGES)[number]['id'] | null
+const SECTIONS = [
+  {
+    header: 'Tracking (freiwillig)',
+    pages: [
+      { id: 'transactions', title: 'Buchungen', Icon: TransactionsIcon, Content: Transactions },
+      { id: 'analysis', title: 'Analyse', Icon: ChartIcon, Content: Analysis },
+    ],
+  },
+  {
+    header: 'Vermögen',
+    pages: [
+      { id: 'accounts', title: 'Konten', Icon: WalletIcon, Content: Accounts },
+      { id: 'pots', title: 'Spartöpfe', Content: PlanningPots },
+      { id: 'debts', title: 'Schulden', Content: PlanningDebts },
+    ],
+  },
+  {
+    header: 'Hinter dem Plan',
+    pages: [
+      { id: 'templates', title: 'Einnahmen & Fixkosten', Icon: CalendarIcon, Content: PlanningBudget },
+      { id: 'distribution', title: 'Verteilung der Sparsumme', Content: PlanningCascade },
+      { id: 'categories', title: 'Kategorien & Budgets', Content: PlanningCategories },
+      { id: 'goals', title: 'Ziele 50/30/20', Content: PlanningGoals },
+    ],
+  },
+] as const satisfies readonly { header: string; pages: readonly PageDef[] }[]
+
+export type MorePage = (typeof SECTIONS)[number]['pages'][number]['id'] | null
+
+const PAGES: readonly PageDef[] = SECTIONS.flatMap((s) => [...s.pages])
 
 export default function PersonalMore({
   page, onNavigate,
@@ -27,31 +64,47 @@ export default function PersonalMore({
   onNavigate: (page: MorePage) => void
 }) {
   const openSettings = useOpenSettings()
+  const { loading } = usePersonal()
   const current = PAGES.find((p) => p.id === page)
 
   if (current) {
     const { Content } = current
     return (
       <Page key={current.id} title={current.title} subtitle="Nur für dich" back={{ label: 'Mehr', onClick: () => onNavigate(null) }}>
-        <Content />
+        {loading ? (
+          <div className="space-y-3" aria-label="Lädt">
+            <SkeletonBlock className="h-40 w-full" />
+            <SkeletonBlock className="h-24 w-full" />
+          </div>
+        ) : (
+          <Content />
+        )}
       </Page>
     )
   }
 
-  const icon = (Icon: ComponentType<{ size?: number }>) => (
+  const icon = (Icon?: ComponentType<{ size?: number }>) => (
     <span className="flex w-7 flex-none justify-center text-tint" aria-hidden>
-      <Icon size={22} />
+      {Icon && <Icon size={22} />}
     </span>
   )
 
   return (
     <Page title="Mehr" subtitle="Nur für dich" actions={<SettingsButton />}>
       <div className="space-y-6">
-        <Group>
-          {PAGES.map((p) => (
-            <Row key={p.id} leading={icon(p.Icon)} title={p.title} chevron onClick={() => onNavigate(p.id)} />
-          ))}
-        </Group>
+        {SECTIONS.map((section) => (
+          <Group key={section.header} header={section.header}>
+            {section.pages.map((p: PageDef) => (
+              <Row
+                key={p.id}
+                leading={icon(p.Icon)}
+                title={p.title}
+                chevron
+                onClick={() => onNavigate(p.id as MorePage)}
+              />
+            ))}
+          </Group>
+        ))}
         <Group>
           <Row leading={icon(GearIcon)} title="Einstellungen" chevron onClick={openSettings} />
         </Group>
