@@ -9,12 +9,11 @@ import { usePlan } from '../../context/PlanContext'
 import { usePersonal } from '../../context/PersonalContext'
 import type { MonthView } from '../../lib/planView'
 import {
-  computeCheck, earlyReceived, fixedPaidByArea, isSettled, lastDay, netAmount, overrideFor,
-  itemDate, shiftMonth, trackedByArea,
+  computeCheck, fixedPaidByArea, lastDay, netAmount, itemDate, shiftMonth, trackedByArea,
 } from '../../lib/plan'
 import { dayText, monthName, signedMoney } from '../../lib/planText'
-import { isBadEuroInput, parseEuroInput } from '../../lib/amount'
-import { formatAmountInput } from '../../lib/format'
+import { parseEuroInput } from '../../lib/amount'
+import { checkDraft } from '../../lib/checkPayload'
 import { formatMoney, todayISO } from '../../lib/utils'
 import Sheet, { useDirty } from '../ui/Sheet'
 import { Group } from '../ui/List'
@@ -58,23 +57,16 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
     const ids = (last?.check_accounts ?? []).map((a) => a.account_id).filter((id) => candidates.some((c) => c.id === id))
     return ids.length > 0 ? ids : primary ? [primary.id] : []
   })
-  const [entries, setEntries] = useState<Record<string, Entry>>(() =>
-    // Nur ein Stand desselben Tages wird vorbelegt — ein alter lüde dazu ein,
-    // ihn ungeprueft zu bestaetigen.
-    Object.fromEntries(
-      (plan.check_date === date ? plan.check_accounts : []).map((a) => [
-        a.account_id,
-        { text: formatAmountInput(Math.abs(a.amount)), negative: a.amount < 0 },
-      ]),
-    ),
-  )
-  const [ticks, setTicks] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(view.items.map((i) => [i.id, isSettled(i, month, date)])),
-  )
-  const [earlyTicks, setEarlyTicks] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(view.early.map((e) => [e.key, earlyReceived(e, date, plan.check_early)])),
-  )
-  const dirty = useDirty([selected, entries, ticks, earlyTicks])
+  // Nie vorbelegt: ein alter Stand zusammen mit neuem Zeitstempel zaehlte
+  // alles Zwischenzeitliche als schon enthalten.
+  const [entries, setEntries] = useState<Record<string, Entry>>({})
+  const [touched, setTouched] = useState<Record<string, boolean>>({})
+  const [touchedEarly, setTouchedEarly] = useState<Record<string, boolean>>({})
+  const dirty = useDirty([selected, entries, touched, touchedEarly])
+
+  // Ueber Mitternacht offen: die Staende sind von gestern.
+  const [openedOn] = useState(todayISO)
+  const outdated = !closing && todayISO() !== openedOn
 
   const entryOf = (id: string): Entry => entries[id] ?? { text: '', negative: false }
   const setEntry = (id: string, patch: Partial<Entry>) =>
@@ -95,55 +87,55 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
   })
   const complete = chosen.length > 0 && values.every((v) => v !== null)
 
-  // Die Posten so, wie sie mit den jetzigen Haken gespeichert wuerden.
-  const ticked: PfPlanItem[] = view.items.map((i) =>
-    i.kind === 'project'
-      ? { ...i, done: ticks[i.id] }
-      : { ...i, settled: overrideFor(i, month, date, ticks[i.id]) },
-  )
-  const earlyOverrides = Object.fromEntries(
-    view.early
-      .filter((e) => earlyTicks[e.key] !== e.date <= date)
-      .map((e) => [e.key, earlyTicks[e.key]]),
-  )
+  // Dieselbe Rechnung fuer Vorschau und Speichern.
+  const draft = checkDraft({
+    month, date, closing,
+    items: view.items,
+    early: view.early,
+    storedEarly: plan.check_early,
+    touched,
+    touchedEarly,
+  })
+
   const result = complete
     ? computeCheck({
         month,
-        items: ticked,
+        items: draft.items,
         date,
         accounts: values as PfCheckAccount[],
         early: view.early,
-        earlyOverrides,
+        earlyOverrides: draft.early,
         tracked: trackedByArea(transactions, categories, month, date),
-        fixedPaid: fixedPaidByArea(ticked, categories, month, date),
+        fixedPaid: fixedPaidByArea(draft.items, categories, month, date),
         releasePriorities: closing,
       })
     : null
 
   const save = async () => {
+    if (!closing && todayISO() !== openedOn) return false
     const ok = await saveCheck(plan.id, {
       date,
       accounts: values as PfCheckAccount[],
-      early: earlyOverrides,
-      ticks: view.items
-        .filter((i) => i.kind !== 'project' && !(closing && i.kind === 'area'))
-        .map((i) => ({ id: i.id, settled: overrideFor(i, month, date, ticks[i.id]) })),
-      projects: view.items
-        .filter((i) => i.kind === 'project' && i.done !== ticks[i.id])
-        .map((i) => ({ id: i.id, done: ticks[i.id] })),
+      early: draft.early,
+      ticks: draft.ticks,
+      projects: draft.projects,
     })
     if (ok) onSaved?.()
     return ok
   }
 
-  const tickRow = (key: string, name: string, sub: string, amount: number, on: boolean, toggle: () => void) => (
+  const tickRow = (
+    key: string, name: string, sub: string, amount: number, on: boolean, toggle: () => void,
+    disabled = false,
+  ) => (
     <button
       key={key}
       type="button"
       role="checkbox"
       aria-checked={on}
+      disabled={disabled}
       onClick={toggle}
-      className="flex min-h-[3.25rem] w-full items-center gap-3 px-4 py-2 text-left active:bg-fill/15"
+      className="flex min-h-[3.25rem] w-full items-center gap-3 px-4 py-2 text-left active:bg-fill/15 disabled:opacity-60"
     >
       <CheckCircle checked={on} />
       <span className="min-w-0 flex-1">
@@ -153,12 +145,13 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
       <span className={`flex-none text-body tabular-nums ${on ? 'text-label2' : 'text-label'}`}>{formatMoney(amount)}</span>
     </button>
   )
-  const itemRow = (i: PfPlanItem, sub?: string) =>
+  const itemRow = (i: PfPlanItem, sub?: string, disabled = false) =>
     tickRow(
       i.id, i.name,
       sub ?? (i.day || i.kind !== 'area' ? dayText(itemDate(i, month)) : ''),
-      netAmount(i), ticks[i.id],
-      () => setTicks((t) => ({ ...t, [i.id]: !t[i.id] })),
+      netAmount(i), draft.isOn(i),
+      () => setTouched((t) => ({ ...t, [i.id]: !draft.isOn(i) })),
+      disabled,
     )
 
   const of = (kind: PfPlanItem['kind']) => view.items.filter((i) => i.kind === kind && netAmount(i) > 0)
@@ -168,7 +161,9 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
   )
   const projects = view.items.filter((i) => i.kind === 'project')
   const areas = of('area')
-  const potProjectTicked = projects.some((p) => p.pot_id && ticks[p.id] !== p.done)
+  // Ein offenes Vorhaben mit Topf-Anteil wird in der Uebersicht erledigt: nur
+  // dort laesst sich der Anteil vom Spartopf abziehen.
+  const needsOverview = (p: PfPlanItem) => !p.done && p.pot_id !== null && Number(p.pot_amount) > 0
 
   return (
     <Sheet
@@ -176,7 +171,7 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
       size="large"
       onClose={onClose}
       dirty={dirty}
-      confirm={{ label: closing ? 'Weiter' : 'Sichern', disabled: !complete, onConfirm: save }}
+      confirm={{ label: closing ? 'Weiter' : 'Sichern', disabled: !complete || outdated, onConfirm: save }}
     >
       <div className="sticky -top-1 z-10 -mx-4 border-b border-sep bg-bg px-4 py-2" aria-live="polite">
         <div className="flex items-baseline justify-between gap-3">
@@ -194,6 +189,11 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
           </div>
         )}
         {txError && <p className="text-footnote text-negative">Die Umsätze sind nicht vollständig geladen.</p>}
+        {outdated && (
+          <p role="alert" className="text-footnote text-negative">
+            Der Tag hat gewechselt. Schließ das Sheet und trag den Stand neu ein.
+          </p>
+        )}
       </div>
 
       <div className="space-y-6 pt-3">
@@ -214,10 +214,9 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
                 <AmountRow
                   label={a.name}
                   allowZero
-                  autoFocus={index === 0 && !entry.text}
+                  autoFocus={index === 0}
                   value={entry.text}
                   onChange={(text) => setEntry(a.id, { text })}
-                  error={isBadEuroInput(entry.text, { allowZero: true }) ? 'Bitte eindeutig eingeben, z. B. 1.234,50' : null}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
                 />
                 {credit ? (
@@ -254,8 +253,8 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
             {view.early.map((e) =>
               tickRow(
                 e.key, e.name, `${dayText(e.date)} · gehört zum ${monthName(shiftMonth(month, 1))}`,
-                e.amount, earlyTicks[e.key],
-                () => setEarlyTicks((t) => ({ ...t, [e.key]: !t[e.key] })),
+                e.amount, draft.isEarlyOn(e),
+                () => setTouchedEarly((t) => ({ ...t, [e.key]: !draft.isEarlyOn(e) })),
               ),
             )}
           </Group>
@@ -266,13 +265,17 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
         {!closing && (areas.length > 0 || projects.length > 0) && (
           <Group
             header="Prioritäten: erledigt"
-            footer={
-              potProjectTicked
-                ? 'Einen Topf-Anteil ziehst du in der Übersicht beim Vorhaben ab. Wieder geöffnete Abzüge gehen zurück in den Topf.'
-                : 'Bis zum Monatsende bleibt reserviert, was nicht abgehakt oder gebucht ist.'
-            }
+            footer="Bis zum Monatsende bleibt reserviert, was nicht abgehakt oder gebucht ist. Nimmst du ein Vorhaben zurück, geht sein Abzug zurück in den Spartopf."
           >
-            {projects.map((p) => itemRow(p, p.planned_date ? dayText(p.planned_date) : 'Vorhaben'))}
+            {projects.map((p) =>
+              itemRow(
+                p,
+                needsOverview(p)
+                  ? 'Mit Topf-Anteil: erst in der Übersicht erledigen'
+                  : p.planned_date ? dayText(p.planned_date) : 'Vorhaben',
+                needsOverview(p),
+              ),
+            )}
             {areas.map((a) => itemRow(a, 'Betrag aufgebraucht'))}
           </Group>
         )}
