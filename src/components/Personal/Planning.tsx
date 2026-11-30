@@ -46,7 +46,7 @@ export default function Planning() {
       {/* Waagerecht scrollbar: sechs Punkte passen auf 375 px nicht nebeneinander,
           und Umbrechen würde die Leiste zweizeilig und unruhig machen. */}
       <div className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0" data-no-swipe>
-        <div className="flex w-max gap-1 rounded-2xl bg-black/[0.05] p-1">
+        <div className="flex w-max gap-1 rounded-2xl bg-fill/15 p-1">
           {VIEWS.map((v) => {
             const active = view === v.id
             return (
@@ -58,14 +58,14 @@ export default function Planning() {
                 {active && (
                   <motion.div
                     layoutId="planning-pill"
-                    className="absolute inset-0 rounded-xl bg-white shadow-soft"
+                    className="absolute inset-0 rounded-xl bg-surface shadow-soft"
                     transition={{ type: 'spring', stiffness: 500, damping: 40 }}
                   />
                 )}
                 <span
                   className={
-                    'relative whitespace-nowrap text-[13px] font-medium tracking-[-0.1px] transition-colors duration-200 ' +
-                    (active ? 'text-zinc-900' : 'text-zinc-500')
+                    'relative whitespace-nowrap text-footnote font-medium tracking-[-0.1px] transition-colors duration-200 ' +
+                    (active ? 'text-label' : 'text-label2')
                   }
                 >
                   {v.label}

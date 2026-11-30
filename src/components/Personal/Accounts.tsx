@@ -43,14 +43,14 @@ export default function Accounts() {
   return (
     <div className="mx-auto max-w-2xl">
       {accounts.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-black/10 bg-white/50 p-8 text-center">
-          <p className="text-[15px] font-medium text-zinc-700">Noch keine Konten</p>
-          <p className="mt-1 text-[13px] leading-snug text-zinc-500">
+        <div className="rounded-3xl border border-dashed border-sep bg-surface p-8 text-center">
+          <p className="text-body font-medium text-label">Noch keine Konten</p>
+          <p className="mt-1 text-footnote leading-snug text-label2">
             Lege dein erstes Konto an — z. B. dein Girokonto.
           </p>
           <button
             onClick={openNew}
-            className="mt-4 rounded-2xl bg-brand-600 px-5 py-2.5 text-[14px] font-semibold text-white transition-opacity duration-150 active:opacity-80"
+            className="mt-4 rounded-2xl bg-tint px-5 py-2.5 text-subhead font-semibold text-on-tint transition-opacity duration-150 active:opacity-80"
           >
             Konto anlegen
           </button>
@@ -58,7 +58,7 @@ export default function Accounts() {
       ) : (
         <>
           <div className="mb-1.5 flex items-center justify-between gap-3 px-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-400">
+            <p className="text-caption2 font-semibold uppercase tracking-[0.07em] text-label2">
               Konten
             </p>
             <AddButton onClick={openNew} label="Konto hinzufügen" />
@@ -68,23 +68,23 @@ export default function Accounts() {
               <li key={acc.id}>
                 <button
                   onClick={() => openEdit(acc)}
-                  className="flex w-full items-center gap-3 rounded-2xl bg-white p-4 text-left shadow-soft transition-transform duration-150 active:scale-[0.99]"
+                  className="flex w-full items-center gap-3 rounded-2xl bg-surface p-4 text-left shadow-soft transition-transform duration-150 active:scale-[0.99]"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <p className="truncate text-[15px] font-medium text-zinc-900">{acc.name}</p>
+                      <p className="truncate text-body font-medium text-label">{acc.name}</p>
                       {acc.is_hub && (
-                        <span className="shrink-0 rounded-md bg-brand-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+                        <span className="shrink-0 rounded-md bg-tint/10 px-1.5 py-0.5 text-caption2 font-semibold uppercase tracking-wide text-tint">
                           Hub
                         </span>
                       )}
                       {acc.is_shared_ref && (
-                        <span className="shrink-0 rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
+                        <span className="shrink-0 rounded-md bg-fill/10 px-1.5 py-0.5 text-caption2 font-semibold uppercase tracking-wide text-label2">
                           Gemeinsam
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 text-[12px] text-zinc-400">
+                    <p className="mt-0.5 text-caption text-label2">
                       {typeLabel(acc.type)}
                       {acc.type === 'bar' &&
                         (() => {
@@ -93,10 +93,10 @@ export default function Accounts() {
                         })()}
                     </p>
                   </div>
-                  <p className="shrink-0 text-[15px] font-semibold tabular-nums text-zinc-900">
+                  <p className="shrink-0 text-body font-semibold tabular-nums text-label">
                     {txError && acc.type !== 'bar' ? '–' : formatMoney(balances.get(acc.id) ?? 0)}
                   </p>
-                  <ChevronRightIcon size={16} className="shrink-0 text-zinc-300" />
+                  <ChevronRightIcon size={16} className="shrink-0 text-label3" />
                 </button>
               </li>
             ))}

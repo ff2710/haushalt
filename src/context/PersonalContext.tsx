@@ -13,6 +13,7 @@ import { toastEmitter } from '../lib/toastEmitter'
 import { useAuth } from './AuthContext'
 import { REALTIME_CHANNEL_PERSONAL, TABLE } from '../constants'
 import { todayISO } from '../lib/utils'
+import { writeTracker } from '../lib/writeTracker'
 import * as personalService from '../services/personalService'
 import type {
   ImportRow,
@@ -90,12 +91,12 @@ interface PersonalContextValue {
   allocationSteps: PfAllocationStep[]
 
   addAccount:    (data: PfAccountInput) => Promise<PfAccount | null>
-  updateAccount: (id: string, data: Partial<PfAccountInput>) => Promise<void>
-  deleteAccount: (id: string) => Promise<void>
+  updateAccount: (id: string, data: Partial<PfAccountInput>) => Promise<boolean>
+  deleteAccount: (id: string) => Promise<boolean>
 
-  addCashLocation:    (data: PfCashLocationInput) => Promise<void>
-  updateCashLocation: (id: string, data: Partial<PfCashLocationInput>) => Promise<void>
-  deleteCashLocation: (id: string) => Promise<void>
+  addCashLocation:    (data: PfCashLocationInput) => Promise<PfCashLocation | null>
+  updateCashLocation: (id: string, data: Partial<PfCashLocationInput>) => Promise<boolean>
+  deleteCashLocation: (id: string) => Promise<boolean>
 
   addCategory:    (data: PfCategoryInput) => Promise<PfCategory | null>
   /** true = gespeichert. Bei false steht der Grund schon als Hinweis auf dem
@@ -104,8 +105,8 @@ interface PersonalContextValue {
   deleteCategory: (id: string) => Promise<boolean>
 
   addTransaction:    (data: PfTransactionInput) => Promise<PfTransaction | null>
-  updateTransaction: (id: string, data: Partial<PfTransactionInput>) => Promise<void>
-  deleteTransaction: (id: string) => Promise<void>
+  updateTransaction: (id: string, data: Partial<PfTransactionInput>) => Promise<boolean>
+  deleteTransaction: (id: string) => Promise<boolean>
 
   /** Legt die vom Menschen freigegebenen Zeilen als ein Batch an. */
   importRows: (
@@ -116,29 +117,29 @@ interface PersonalContextValue {
   /** Macht einen Import komplett rueckgaengig (Cascade). */
   undoImport: (batchId: string) => Promise<void>
 
-  addFixedCost:    (data: PfFixedCostInput) => Promise<void>
-  updateFixedCost: (id: string, data: Partial<PfFixedCostInput>) => Promise<void>
-  deleteFixedCost: (id: string) => Promise<void>
+  addFixedCost:    (data: PfFixedCostInput) => Promise<boolean>
+  updateFixedCost: (id: string, data: Partial<PfFixedCostInput>) => Promise<boolean>
+  deleteFixedCost: (id: string) => Promise<boolean>
 
-  addIncome:    (data: PfRecurringIncomeInput) => Promise<void>
-  updateIncome: (id: string, data: Partial<PfRecurringIncomeInput>) => Promise<void>
-  deleteIncome: (id: string) => Promise<void>
+  addIncome:    (data: PfRecurringIncomeInput) => Promise<boolean>
+  updateIncome: (id: string, data: Partial<PfRecurringIncomeInput>) => Promise<boolean>
+  deleteIncome: (id: string) => Promise<boolean>
 
-  addEstimate:    (data: PfVariableEstimateInput) => Promise<void>
-  updateEstimate: (id: string, data: Partial<PfVariableEstimateInput>) => Promise<void>
-  deleteEstimate: (id: string) => Promise<void>
+  addEstimate:    (data: PfVariableEstimateInput) => Promise<boolean>
+  updateEstimate: (id: string, data: Partial<PfVariableEstimateInput>) => Promise<boolean>
+  deleteEstimate: (id: string) => Promise<boolean>
 
-  addPot:    (data: PfPotInput) => Promise<void>
-  updatePot: (id: string, data: Partial<PfPotInput>) => Promise<void>
-  deletePot: (id: string) => Promise<void>
+  addPot:    (data: PfPotInput) => Promise<boolean>
+  updatePot: (id: string, data: Partial<PfPotInput>) => Promise<boolean>
+  deletePot: (id: string) => Promise<boolean>
 
-  addDebt:    (data: PfDebtInput) => Promise<void>
-  updateDebt: (id: string, data: Partial<PfDebtInput>) => Promise<void>
-  deleteDebt: (id: string) => Promise<void>
+  addDebt:    (data: PfDebtInput) => Promise<boolean>
+  updateDebt: (id: string, data: Partial<PfDebtInput>) => Promise<boolean>
+  deleteDebt: (id: string) => Promise<boolean>
 
-  addStep:    (data: PfAllocationStepInput) => Promise<void>
-  updateStep: (id: string, data: Partial<PfAllocationStepInput>) => Promise<void>
-  deleteStep: (id: string) => Promise<void>
+  addStep:    (data: PfAllocationStepInput) => Promise<boolean>
+  updateStep: (id: string, data: Partial<PfAllocationStepInput>) => Promise<boolean>
+  deleteStep: (id: string) => Promise<boolean>
 }
 
 const PersonalContext = createContext<PersonalContextValue | undefined>(undefined)
@@ -193,8 +194,19 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
   const cashSeeded = useRef(false)
   const stepsSeeded = useRef(false)
 
-  const loadAll = useCallback(async () => {
-    setLoading(true)
+  /** true, sobald der erste Ladevorgang durch ist. */
+  const loadedRef = useRef(false)
+  const loadSeq = useRef(0)
+
+  /** `silent`: Nachladen im Hintergrund. Was dabei fehlschlaegt, laesst den
+   *  bisherigen Stand stehen und meldet nichts. */
+  const loadAll = useCallback(async (silent = false) => {
+    const seq = ++loadSeq.current
+    if (!silent) setLoading(true)
+    const loadErr = (msg: string) => {
+      if (!silent) dbErr(msg)
+    }
+    const unchanged = writeTracker.watch()
     const [
       accRes, cashRes, catRes, txRes, batchRes, fixRes, incRes, estRes,
       potRes, debtRes, stepRes,
@@ -212,8 +224,15 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
       personalService.fetchAllocationSteps(),
     ])
 
+    if (seq !== loadSeq.current) return
+    // Hat sich waehrend des Ladens etwas geaendert, waere das Ergebnis aelter
+    // als die Anzeige: verwerfen und gleich noch einmal laden.
+    const clean = unchanged()
+    if (!clean) setTimeout(() => void loadAll(true), 800)
+    if (silent && !clean) return
+
     if (accRes.error) {
-      dbErr('Konten konnten nicht geladen werden.')
+      loadErr('Konten konnten nicht geladen werden.')
     } else {
       const accs = (accRes.data ?? []) as PfAccount[]
       setAccounts(accs)
@@ -249,26 +268,30 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
 
     if (!cashRes.error) setCashLocations((cashRes.data ?? []) as PfCashLocation[])
 
-    setTxError(!!txRes.error)
-    if (txRes.error) dbErr('Umsätze konnten nicht vollständig geladen werden.')
-    else setTransactions(txRes.data ?? [])
+    if (txRes.error) {
+      if (!silent) setTxError(true)
+      loadErr('Umsätze konnten nicht vollständig geladen werden.')
+    } else {
+      setTxError(false)
+      setTransactions(txRes.data ?? [])
+    }
 
     if (!batchRes.error) setBatches((batchRes.data ?? []) as PfImportBatch[])
 
-    if (fixRes.error) dbErr('Fixkosten konnten nicht geladen werden.')
+    if (fixRes.error) loadErr('Fixkosten konnten nicht geladen werden.')
     else setFixedCosts((fixRes.data ?? []) as PfFixedCost[])
 
-    if (incRes.error) dbErr('Einnahmen konnten nicht geladen werden.')
+    if (incRes.error) loadErr('Einnahmen konnten nicht geladen werden.')
     else setIncomes((incRes.data ?? []) as PfRecurringIncome[])
 
-    if (estRes.error) dbErr('Schätzposten konnten nicht geladen werden.')
+    if (estRes.error) loadErr('Schätzposten konnten nicht geladen werden.')
     else setEstimates((estRes.data ?? []) as PfVariableEstimate[])
 
     if (!potRes.error) setPots((potRes.data ?? []) as PfPot[])
     if (!debtRes.error) setDebts((debtRes.data ?? []) as PfDebt[])
 
     if (stepRes.error) {
-      dbErr('Kaskade konnte nicht geladen werden.')
+      loadErr('Kaskade konnte nicht geladen werden.')
     } else {
       let steps = (stepRes.data ?? []) as PfAllocationStep[]
       // Ohne Stufen waere die Kaskade eine leere Seite, auf der man nicht
@@ -292,7 +315,7 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     }
 
     if (catRes.error) {
-      dbErr('Kategorien konnten nicht geladen werden.')
+      loadErr('Kategorien konnten nicht geladen werden.')
     } else {
       let cats = (catRes.data ?? []) as PfCategory[]
 
@@ -318,7 +341,21 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     }
 
     setLoading(false)
+    loadedRef.current = true
   }, [])
+
+  useEffect(() => {
+    if (!session) return
+    const refresh = () => {
+      if (document.visibilityState === 'visible' && loadedRef.current) void loadAll(true)
+    }
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('online', refresh)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('online', refresh)
+    }
+  }, [session, loadAll])
 
   const channelReady = useRef(false)
   useEffect(() => {
@@ -332,24 +369,29 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
 
     channel
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE.PF_ACCOUNTS }, (p) => {
+        writeTracker.touch()
         if (p.eventType === 'DELETE') setAccounts((a) => removeById(a, (p.old as PfAccount).id))
         else setAccounts((a) => upsert(a, p.new as PfAccount).sort(byPosition))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE.PF_CASH_LOCATIONS }, (p) => {
+        writeTracker.touch()
         if (p.eventType === 'DELETE')
           setCashLocations((a) => removeById(a, (p.old as PfCashLocation).id))
         else setCashLocations((a) => upsert(a, p.new as PfCashLocation).sort(byPosition))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE.PF_CATEGORIES }, (p) => {
+        writeTracker.touch()
         if (p.eventType === 'DELETE') setCategories((a) => removeById(a, (p.old as PfCategory).id))
         else setCategories((a) => upsert(a, p.new as PfCategory).sort(byName))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE.PF_TRANSACTIONS }, (p) => {
+        writeTracker.touch()
         if (p.eventType === 'DELETE')
           setTransactions((a) => removeById(a, (p.old as PfTransaction).id))
         else setTransactions((a) => upsert(a, p.new as PfTransaction).sort(byDateDesc))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE.PF_IMPORT_BATCHES }, (p) => {
+        writeTracker.touch()
         if (p.eventType === 'DELETE')
           setBatches((a) => removeById(a, (p.old as PfImportBatch).id))
         else
@@ -360,26 +402,32 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
           )
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE.PF_FIXED_COSTS }, (p) => {
+        writeTracker.touch()
         if (p.eventType === 'DELETE') setFixedCosts((a) => removeById(a, (p.old as PfFixedCost).id))
         else setFixedCosts((a) => upsert(a, p.new as PfFixedCost).sort(byName))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE.PF_RECURRING_INCOME }, (p) => {
+        writeTracker.touch()
         if (p.eventType === 'DELETE') setIncomes((a) => removeById(a, (p.old as PfRecurringIncome).id))
         else setIncomes((a) => upsert(a, p.new as PfRecurringIncome).sort(byName))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE.PF_POTS }, (p) => {
+        writeTracker.touch()
         if (p.eventType === 'DELETE') setPots((a) => removeById(a, (p.old as PfPot).id))
         else setPots((a) => upsert(a, p.new as PfPot).sort(byPriority))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE.PF_DEBTS }, (p) => {
+        writeTracker.touch()
         if (p.eventType === 'DELETE') setDebts((a) => removeById(a, (p.old as PfDebt).id))
         else setDebts((a) => upsert(a, p.new as PfDebt).sort(byPriority))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE.PF_ALLOCATION_STEPS }, (p) => {
+        writeTracker.touch()
         if (p.eventType === 'DELETE') setSteps((a) => removeById(a, (p.old as PfAllocationStep).id))
         else setSteps((a) => upsert(a, p.new as PfAllocationStep).sort(byPosition))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE.PF_VARIABLE_ESTIMATES }, (p) => {
+        writeTracker.touch()
         if (p.eventType === 'DELETE') setEstimates((a) => removeById(a, (p.old as PfVariableEstimate).id))
         else setEstimates((a) => upsert(a, p.new as PfVariableEstimate))
       })
@@ -404,33 +452,35 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
   const updateAccount = useCallback(async (id: string, data: Partial<PfAccountInput>) => {
     const { error } = await personalService.updateAccount(id, data)
     if (error) dbErr('Konto konnte nicht geändert werden.')
+    return !error
   }, [])
 
   const deleteAccount = useCallback(async (id: string) => {
     const { error } = await personalService.deleteAccount(id)
     if (error) dbErr('Konto konnte nicht gelöscht werden.')
     else setAccounts((a) => removeById(a, id))
+    return !error
   }, [])
 
   const addCashLocation = useCallback(async (data: PfCashLocationInput) => {
     const { data: row, error } = await personalService.addCashLocation(data)
     if (error) dbErr('Ort konnte nicht angelegt werden.')
     else setCashLocations((a) => upsert(a, row as PfCashLocation).sort(byPosition))
+    return error ? null : (row as PfCashLocation)
   }, [])
 
-  const updateCashLocation = useCallback(
-    async (id: string, data: Partial<PfCashLocationInput>) => {
-      const { error } = await personalService.updateCashLocation(id, data)
-      if (error) dbErr('Ort konnte nicht geändert werden.')
-      else setCashLocations((a) => a.map((c) => (c.id === id ? { ...c, ...data } : c)).sort(byPosition))
-    },
-    [],
-  )
+  const updateCashLocation = useCallback(async (id: string, data: Partial<PfCashLocationInput>) => {
+    const { error } = await personalService.updateCashLocation(id, data)
+    if (error) dbErr('Ort konnte nicht geändert werden.')
+    else setCashLocations((a) => a.map((c) => (c.id === id ? { ...c, ...data } : c)).sort(byPosition))
+    return !error
+  }, [])
 
   const deleteCashLocation = useCallback(async (id: string) => {
     const { error } = await personalService.deleteCashLocation(id)
     if (error) dbErr('Ort konnte nicht gelöscht werden.')
     else setCashLocations((a) => removeById(a, id))
+    return !error
   }, [])
 
   const addCategory = useCallback(async (data: PfCategoryInput) => {
@@ -484,21 +534,20 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     return created
   }, [])
 
-  const updateTransaction = useCallback(
-    async (id: string, data: Partial<PfTransactionInput>) => {
-      const { error } = await personalService.updateTransaction(id, data)
-      if (error) dbErr('Umsatz konnte nicht geändert werden.')
-    },
-    [],
-  )
+  const updateTransaction = useCallback(async (id: string, data: Partial<PfTransactionInput>) => {
+    const { error } = await personalService.updateTransaction(id, data)
+    if (error) dbErr('Umsatz konnte nicht geändert werden.')
+    return !error
+  }, [])
 
   const deleteTransaction = useCallback(async (id: string) => {
     const { error } = await personalService.deleteTransaction(id)
     if (error) {
       dbErr('Umsatz konnte nicht gelöscht werden.')
-      return
+      return false
     }
     setTransactions((a) => removeById(a, id))
+    return !error
   }, [])
 
   /**
@@ -577,54 +626,63 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     const { data: row, error } = await personalService.addFixedCost(data)
     if (error) dbErr('Fixkosten konnten nicht angelegt werden.')
     else setFixedCosts((a) => upsert(a, row as PfFixedCost).sort(byName))
+    return !error
   }, [])
 
   const updateFixedCost = useCallback(async (id: string, data: Partial<PfFixedCostInput>) => {
     const { error } = await personalService.updateFixedCost(id, data)
     if (error) dbErr('Fixkosten konnten nicht geändert werden.')
     else setFixedCosts((a) => a.map((f) => (f.id === id ? { ...f, ...data } : f)).sort(byName))
+    return !error
   }, [])
 
   const deleteFixedCost = useCallback(async (id: string) => {
     const { error } = await personalService.deleteFixedCost(id)
     if (error) dbErr('Fixkosten konnten nicht gelöscht werden.')
     else setFixedCosts((a) => removeById(a, id))
+    return !error
   }, [])
 
   const addIncome = useCallback(async (data: PfRecurringIncomeInput) => {
     const { data: row, error } = await personalService.addRecurringIncome(data)
     if (error) dbErr('Einnahme konnte nicht angelegt werden.')
     else setIncomes((a) => upsert(a, row as PfRecurringIncome).sort(byName))
+    return !error
   }, [])
 
   const updateIncome = useCallback(async (id: string, data: Partial<PfRecurringIncomeInput>) => {
     const { error } = await personalService.updateRecurringIncome(id, data)
     if (error) dbErr('Einnahme konnte nicht geändert werden.')
     else setIncomes((a) => a.map((i) => (i.id === id ? { ...i, ...data } : i)).sort(byName))
+    return !error
   }, [])
 
   const deleteIncome = useCallback(async (id: string) => {
     const { error } = await personalService.deleteRecurringIncome(id)
     if (error) dbErr('Einnahme konnte nicht gelöscht werden.')
     else setIncomes((a) => removeById(a, id))
+    return !error
   }, [])
 
   const addEstimate = useCallback(async (data: PfVariableEstimateInput) => {
     const { data: row, error } = await personalService.addVariableEstimate(data)
     if (error) dbErr('Schätzposten konnte nicht angelegt werden.')
     else setEstimates((a) => upsert(a, row as PfVariableEstimate))
+    return !error
   }, [])
 
   const updateEstimate = useCallback(async (id: string, data: Partial<PfVariableEstimateInput>) => {
     const { error } = await personalService.updateVariableEstimate(id, data)
     if (error) dbErr('Schätzposten konnte nicht geändert werden.')
     else setEstimates((a) => a.map((e) => (e.id === id ? { ...e, ...data } : e)))
+    return !error
   }, [])
 
   const deleteEstimate = useCallback(async (id: string) => {
     const { error } = await personalService.deleteVariableEstimate(id)
     if (error) dbErr('Schätzposten konnte nicht gelöscht werden.')
     else setEstimates((a) => removeById(a, id))
+    return !error
   }, [])
 
   // ── Kaskade, Toepfe, Schulden ─────────────────────────────────────────────
@@ -633,22 +691,26 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     const { data: row, error } = await personalService.addPot(data)
     if (error) dbErr('Topf konnte nicht angelegt werden.')
     else setPots((a) => upsert(a, row as PfPot).sort(byPriority))
+    return !error
   }, [])
   const updatePot = useCallback(async (id: string, data: Partial<PfPotInput>) => {
     const { error } = await personalService.updatePot(id, data)
     if (error) dbErr('Topf konnte nicht geändert werden.')
     else setPots((a) => a.map((x) => (x.id === id ? { ...x, ...data } : x)).sort(byPriority))
+    return !error
   }, [])
   const deletePot = useCallback(async (id: string) => {
     const { error } = await personalService.deletePot(id)
     if (error) dbErr('Topf konnte nicht gelöscht werden.')
     else setPots((a) => removeById(a, id))
+    return !error
   }, [])
 
   const addDebt = useCallback(async (data: PfDebtInput) => {
     const { data: row, error } = await personalService.addDebt(data)
     if (error) dbErr('Schuld konnte nicht angelegt werden.')
     else setDebts((a) => upsert(a, row as PfDebt).sort(byPriority))
+    return !error
   }, [])
   const updateDebt = useCallback(async (id: string, data: Partial<PfDebtInput>) => {
     const { error } = await personalService.updateDebt(id, data)
@@ -661,27 +723,32 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
           : 'Schuld konnte nicht geändert werden.',
       )
     else setDebts((a) => a.map((x) => (x.id === id ? { ...x, ...data } : x)).sort(byPriority))
+    return !error
   }, [])
   const deleteDebt = useCallback(async (id: string) => {
     const { error } = await personalService.deleteDebt(id)
     if (error) dbErr('Schuld konnte nicht gelöscht werden.')
     else setDebts((a) => removeById(a, id))
+    return !error
   }, [])
 
   const addStep = useCallback(async (data: PfAllocationStepInput) => {
     const { data: row, error } = await personalService.addAllocationStep(data)
     if (error) dbErr('Stufe konnte nicht angelegt werden.')
     else setSteps((a) => upsert(a, row as PfAllocationStep).sort(byPosition))
+    return !error
   }, [])
   const updateStep = useCallback(async (id: string, data: Partial<PfAllocationStepInput>) => {
     const { error } = await personalService.updateAllocationStep(id, data)
     if (error) dbErr('Stufe konnte nicht geändert werden.')
     else setSteps((a) => a.map((x) => (x.id === id ? { ...x, ...data } : x)).sort(byPosition))
+    return !error
   }, [])
   const deleteStep = useCallback(async (id: string) => {
     const { error } = await personalService.deleteAllocationStep(id)
     if (error) dbErr('Stufe konnte nicht gelöscht werden.')
     else setSteps((a) => removeById(a, id))
+    return !error
   }, [])
 
   const monthTransactions = useMemo(

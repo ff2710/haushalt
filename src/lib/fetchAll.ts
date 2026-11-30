@@ -42,6 +42,13 @@ async function loadOnce<T>(
     }
   }
 
+  // Wird zwischen zwei Seiten geloescht UND eingefuegt, kann die Zahl stimmen,
+  // obwohl eine Zeile doppelt ist und eine fehlt.
+  const ids = rows.map((r) => (r as { id?: unknown } | null)?.id).filter((id) => id !== undefined)
+  if (new Set(ids).size !== ids.length) {
+    return { data: null, error: { message: 'Zeilen doppelt geliefert' } }
+  }
+
   if (expected !== null && rows.length !== expected) {
     return { data: null, error: { message: `${rows.length} statt ${expected} Zeilen` } }
   }

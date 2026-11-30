@@ -51,38 +51,38 @@ export default function IncomeSheet({ open, onClose, income }: Props) {
       category_id: categoryId,
       active,
     }
-    if (income) await updateIncome(income.id, payload)
-    else await addIncome(payload)
+    const ok = income ? await updateIncome(income.id, payload) : await addIncome(payload)
     setBusy(false)
-    onClose()
+    // Bei einem Fehler bleibt das Sheet mit allen Eingaben offen.
+    if (ok) onClose()
   }
 
   const remove = async () => {
     if (!income || busy) return
     setBusy(true)
-    await deleteIncome(income.id)
+    const ok = await deleteIncome(income.id)
     setBusy(false)
-    onClose()
+    if (ok) onClose()
   }
 
   const chip = (on: boolean) =>
-    'rounded-xl px-3 py-2 text-[13px] font-medium transition-colors duration-150 ' +
-    (on ? 'bg-brand-600 text-white' : 'bg-zinc-100 text-zinc-600')
+    'hit rounded-xl px-3 py-2 text-footnote font-medium transition-colors duration-150 ' +
+    (on ? 'bg-tint text-on-tint' : 'bg-fill/10 text-label2')
 
   const field =
-    'mt-1.5 w-full rounded-2xl bg-zinc-100 px-4 py-3 text-[15px] text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-400'
+    'mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint'
 
   const incomeCats = categories.filter((c) => c.type === 'income')
 
   return (
     <BottomSheet open={open} onClose={onClose}>
       <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-[17px] font-semibold tracking-[-0.3px] text-zinc-900">
+        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
           {income ? 'Einnahme bearbeiten' : 'Neue regelmäßige Einnahme'}
         </h2>
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Name</label>
-        <input
+        <label className="mt-4 block text-footnote font-medium text-label2">Name</label>
+        <input aria-label="Name"
           autoFocus={!income}
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -90,8 +90,8 @@ export default function IncomeSheet({ open, onClose, income }: Props) {
           className={field}
         />
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Betrag pro Monat</label>
-        <input
+        <label className="mt-4 block text-footnote font-medium text-label2">Betrag pro Monat</label>
+        <input aria-label="Betrag pro Monat"
           inputMode="decimal"
           value={amountRaw}
           onChange={(e) => setAmount(e.target.value)}
@@ -99,36 +99,36 @@ export default function IncomeSheet({ open, onClose, income }: Props) {
           className={field}
         />
         {isBadEuroInput(amountRaw) && (
-          <p role="alert" className="mt-1.5 text-[12px] text-red-600">Bitte eindeutig eingeben, z. B. 1.234,50</p>
+          <p role="alert" className="mt-1.5 text-caption text-negative">Bitte eindeutig eingeben, z. B. 1.234,50</p>
         )}
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Ab Monat</label>
-        <input type="month" value={startMonth} onChange={(e) => setStart(e.target.value)} className={field} />
+        <label className="mt-4 block text-footnote font-medium text-label2">Ab Monat</label>
+        <input aria-label="Ab Monat" type="month" value={startMonth} onChange={(e) => setStart(e.target.value)} className={field} />
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">
-          Bis Monat <span className="text-zinc-400">(optional, leer = laufend)</span>
+        <label className="mt-4 block text-footnote font-medium text-label2">
+          Bis Monat <span className="text-label2">(optional, leer = laufend)</span>
         </label>
-        <input type="month" value={endMonth} onChange={(e) => setEnd(e.target.value)} className={field} />
+        <input aria-label="Bis Monat" type="month" value={endMonth} onChange={(e) => setEnd(e.target.value)} className={field} />
         {!rangeOk && (
-          <p className="mt-1.5 text-[12px] text-red-500">
+          <p className="mt-1.5 text-caption text-negative">
             Das Ende darf nicht vor dem Start liegen.
           </p>
         )}
 
-        <label className="mt-4 flex items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3">
+        <label className="mt-4 flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
           <input
             type="checkbox"
             checked={active}
             onChange={(e) => setActive(e.target.checked)}
-            className="h-4 w-4 accent-brand-600"
+            className="h-4 w-4 accent-tint"
           />
-          <span className="text-[14px] text-zinc-700">Aktiv</span>
+          <span className="text-subhead text-label">Aktiv</span>
         </label>
 
         {incomeCats.length > 0 && (
           <>
-            <label className="mt-4 block text-[13px] font-medium text-zinc-500">
-              Kategorie <span className="text-zinc-400">(optional)</span>
+            <label className="mt-4 block text-footnote font-medium text-label2">
+              Kategorie <span className="text-label2">(optional)</span>
             </label>
             <div className="mt-1.5 flex flex-wrap gap-2">
               {incomeCats.map((c) => (
@@ -136,7 +136,7 @@ export default function IncomeSheet({ open, onClose, income }: Props) {
                   key={c.id}
                   type="button"
                   onClick={() => setCat(categoryId === c.id ? null : c.id)}
-                  className={chip(categoryId === c.id)}
+                  aria-pressed={categoryId === c.id} className={chip(categoryId === c.id)}
                 >
                   {c.name}
                 </button>
@@ -148,7 +148,7 @@ export default function IncomeSheet({ open, onClose, income }: Props) {
         <button
           type="submit"
           disabled={!valid || busy}
-          className="mt-5 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
+          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
         >
           {income ? 'Speichern' : 'Anlegen'}
         </button>
@@ -158,7 +158,7 @@ export default function IncomeSheet({ open, onClose, income }: Props) {
             type="button"
             onClick={remove}
             disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-medium text-red-500 transition-colors duration-150 active:bg-red-50 disabled:opacity-40"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-body font-medium text-negative transition-colors duration-150 active:bg-fill/15 disabled:opacity-40"
           >
             <TrashIcon size={16} />
             Löschen

@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   DndContext,
   DragOverlay,
   PointerSensor,
-  TouchSensor,
   KeyboardSensor,
   closestCenter,
   useSensor,
@@ -20,14 +19,20 @@ import {
 } from '@dnd-kit/sortable'
 import { useApp } from '../../context/AppContext'
 import type { ShoppingItem, ViewMode, ItemSort } from '../../types'
-import { UNDO_DELAY_MS } from '../../constants'
+import { isStringList, oneOf, useStored } from '../../lib/useStored'
+import { formatQuantity, plural, quantityNumber } from '../../lib/format'
 import AddItemForm from './AddItemForm'
-import ItemContextMenu, { type PartialInfo } from './ItemContextMenu'
-import SortableItem from './SortableItem'
-import UndoToast from '../ui/UndoToast'
+import ItemSheet from './ItemSheet'
+import GroupSheet from './GroupSheet'
+import SortableItem, { CheckCircle, ItemText } from './SortableItem'
+import Page from '../ui/Page'
+import Fab from '../ui/Fab'
+import Menu, { type MenuEntry } from '../ui/Menu'
+import { SheetHost } from '../ui/Sheet'
+import EmptyState from '../ui/EmptyState'
+import SettingsButton from '../ui/SettingsButton'
 import { SkeletonBlock } from '../ui/Skeleton'
-import { AddRow } from '../ui/AddButton'
-import { PlusIcon, ChevronRightIcon, StoreIcon, TagIcon, GripIcon, CalendarIcon, NameSortIcon, GroupingIcon, SortingIcon } from '../ui/Icon'
+import { BasketIcon, ChevronRightIcon, MoreIcon } from '../ui/Icon'
 
 interface Group {
   key:   string
@@ -35,119 +40,41 @@ interface Group {
   items: ShoppingItem[]
 }
 
-const MODES: { value: ViewMode; label: string }[] = [
-  { value: 'all',      label: 'Ohne'  },
-  { value: 'store',    label: 'Laden' },
-  { value: 'category', label: 'Kat.'  },
-]
-
-const SORT_MODES: { value: ItemSort; label: string }[] = [
+const SORTS: { value: ItemSort; label: string }[] = [
   { value: 'custom',  label: 'Manuell' },
-  { value: 'created', label: 'Datum'   },
-  { value: 'alpha',   label: 'Name'    },
+  { value: 'created', label: 'Datum' },
+  { value: 'alpha',   label: 'Name' },
 ]
 
-interface Pending {
-  key:   string
-  title: string
-}
-
-interface UndoPartialState {
-  id:           string
-  label:        string
-  originalQty:  string | null
-  wasMarkedDone: boolean
-}
-
-
-function OverlayRow({ item }: { item: ShoppingItem }) {
-  const qty = [item.quantity, item.unit].filter(Boolean).join(' ')
-  return (
-    <div className="flex cursor-grabbing items-center gap-2 rounded-xl bg-white px-3 py-2 shadow-soft ring-1 ring-black/[0.06]">
-      <span className="flex h-7 w-4 items-center justify-center text-zinc-400">
-        <GripIcon size={9} />
-      </span>
-      <span
-        className={
-          'h-[20px] w-[20px] shrink-0 rounded-full border-2 ' +
-          (item.is_done ? 'border-brand-600 bg-brand-600' : 'border-zinc-300 bg-white')
-        }
-      />
-      <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
-        <span
-          className={
-            'truncate text-[14px] font-medium leading-tight ' +
-            (item.is_done ? 'text-zinc-300 line-through' : 'text-zinc-900')
-          }
-        >
-          {item.name}
-        </span>
-        {qty && (
-          <span className="shrink-0 text-[14px] leading-tight text-zinc-400">
-            <span className="text-zinc-300">|</span> {qty}
-          </span>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function ShoppingListSkeleton() {
-  return (
-    <div className="mx-auto max-w-2xl space-y-3">
-      <SkeletonBlock className="h-[52px] w-full" />
-      <SkeletonBlock className="h-[72px] w-full" />
-      <SkeletonBlock className="h-[56px] w-full" />
-      <SkeletonBlock className="h-[72px] w-full" />
-      <SkeletonBlock className="h-[56px] w-full" />
-    </div>
-  )
-}
+const MODES: { value: ViewMode; label: string }[] = [
+  { value: 'all',      label: 'Keine' },
+  { value: 'store',    label: 'Laden' },
+  { value: 'category', label: 'Kategorie' },
+]
 
 export default function ShoppingList() {
   const {
-    loading,
+    loading, loadError, reload,
     items, stores, categories,
-    reorderItems, updateItem, deleteItem,
-    addStore, addCategory, deleteCategory,
+    reorderItems, updateItem, removeItem,
   } = useApp()
 
-  const [mode, setMode]             = useState<ViewMode>('all')
-  const [sort, setSort]             = useState<ItemSort>('custom')
-  const [sheetOpen, setSheetOpen]   = useState(false)
-  const [addingGroup, setAdding]    = useState(false)
-  const [groupName, setGroupName]   = useState('')
-  const [groupError, setGroupError] = useState('')
-  const [pending, setPending]       = useState<Pending | null>(null)
-  const [activeId, setActiveId]     = useState<string | null>(null)
-  const [undoItem, setUndoItem]     = useState<{ id: string; name: string } | null>(null)
-  const [undoPartial, setUndoPartial] = useState<UndoPartialState | null>(null)
-  const [undoDelete, setUndoDelete] = useState<{ id: string; name: string } | null>(null)
-  const [menu, setMenu]             = useState<{ item: ShoppingItem; rect: DOMRect } | null>(null)
-  const [collapsed, setCollapsed]   = useState<Set<string>>(new Set())
+  // Ansichtseinstellungen bleiben je Geraet erhalten.
+  const [mode, setMode] = useStored<ViewMode>('einkauf.gruppierung', 'all', oneOf('all', 'store', 'category'))
+  const [sort, setSort] = useStored<ItemSort>('einkauf.sortierung', 'custom', oneOf('custom', 'created', 'alpha'))
+  const [collapsed, setCollapsed] = useStored<string[]>('einkauf.eingeklappt', [], isStringList)
 
-  const dismissed          = useRef<Set<string>>(new Set())
-  const groupInputRef      = useRef<HTMLInputElement>(null)
-  const prevCounts         = useRef<Map<string, number>>(new Map())
-  const deleteTimers       = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
-  const suppressUndoIds    = useRef<Set<string>>(new Set())
-  const pendingDeleteId    = useRef<string | null>(null)
-  const directDeleteTimer  = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  // Stabile Referenz auf Context-Funktionen
-  const fns = useRef({ updateItem, deleteItem })
-  fns.current = { updateItem, deleteItem }
-
-  // Timer-Callback kann setUndoPartial aufrufen
-  const clearPartialUndo = useRef<(id: string) => void>(() => {})
-  clearPartialUndo.current = (id: string) => {
-    setUndoPartial((u) => (u?.id === id ? null : u))
-  }
+  const [adding, setAdding]       = useState(false)
+  const [reordering, setReorder]  = useState(false)
+  const [newGroup, setNewGroup]   = useState<'store' | 'category' | null>(null)
+  const [editing, setEditing]     = useState<{ item: ShoppingItem; partial: boolean } | null>(null)
+  const [viewMenu, setViewMenu]   = useState<DOMRect | null>(null)
+  const [rowMenu, setRowMenu]     = useState<{ item: ShoppingItem; rect: DOMRect } | null>(null)
+  const [activeId, setActiveId]   = useState<string | null>(null)
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor,   { activationConstraint: { delay: 200, tolerance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
   const sorted = useMemo(() => {
@@ -183,152 +110,6 @@ export default function ShoppingList() {
 
   const activeItem = activeId ? items.find((i) => i.id === activeId) ?? null : null
 
-  // Abgehakte Artikel nach kurzer Verzögerung automatisch entfernen
-  useEffect(() => {
-    const timers = deleteTimers.current
-    for (const it of items) {
-      if (it.is_done && !timers.has(it.id)) {
-        const id = it.id
-        const t = setTimeout(() => {
-          fns.current.deleteItem(id)
-          timers.delete(id)
-          setUndoItem((u) => (u?.id === id ? null : u))
-          clearPartialUndo.current(id)
-          suppressUndoIds.current.delete(id)
-        }, UNDO_DELAY_MS)
-        timers.set(id, t)
-        // Regulären Undo-Toast nur zeigen wenn nicht von "Anteil erhalten" ausgelöst
-        if (!suppressUndoIds.current.has(it.id)) {
-          setUndoItem({ id, name: it.name })
-        }
-      }
-    }
-    for (const [id, t] of timers) {
-      const cur = items.find((i) => i.id === id)
-      if (!cur || !cur.is_done) {
-        clearTimeout(t)
-        timers.delete(id)
-        setUndoItem((u) => (u?.id === id ? null : u))
-      }
-    }
-  }, [items])
-
-  useEffect(() => {
-    const timers = deleteTimers.current
-    return () => {
-      timers.forEach((t) => clearTimeout(t))
-      timers.clear()
-    }
-  }, [])
-
-  // Partial-Undo-Toast nach 3 Sekunden automatisch ausblenden
-  useEffect(() => {
-    if (!undoPartial) return
-    const t = setTimeout(() => setUndoPartial(null), UNDO_DELAY_MS)
-    return () => clearTimeout(t)
-  }, [undoPartial])
-
-  const undoCheck = () => {
-    if (!undoItem) return
-    const t = deleteTimers.current.get(undoItem.id)
-    if (t) {
-      clearTimeout(t)
-      deleteTimers.current.delete(undoItem.id)
-    }
-    fns.current.updateItem(undoItem.id, { is_done: false })
-    setUndoItem(null)
-  }
-
-  const undoPartialAction = () => {
-    if (!undoPartial) return
-    const t = deleteTimers.current.get(undoPartial.id)
-    if (t) {
-      clearTimeout(t)
-      deleteTimers.current.delete(undoPartial.id)
-    }
-    suppressUndoIds.current.delete(undoPartial.id)
-    if (undoPartial.wasMarkedDone) {
-      fns.current.updateItem(undoPartial.id, { is_done: false, quantity: undoPartial.originalQty })
-    } else {
-      fns.current.updateItem(undoPartial.id, { quantity: undoPartial.originalQty })
-    }
-    setUndoPartial(null)
-  }
-
-  const handleDirectDelete = useCallback((item: ShoppingItem) => {
-    // Wenn noch ein vorheriger Löschvorgang aussteht, sofort committen
-    if (directDeleteTimer.current) {
-      clearTimeout(directDeleteTimer.current)
-      directDeleteTimer.current = null
-      if (pendingDeleteId.current) fns.current.deleteItem(pendingDeleteId.current)
-    }
-    pendingDeleteId.current = item.id
-    setUndoDelete({ id: item.id, name: item.name })
-    directDeleteTimer.current = setTimeout(() => {
-      fns.current.deleteItem(item.id)
-      pendingDeleteId.current = null
-      directDeleteTimer.current = null
-      setUndoDelete(null)
-    }, UNDO_DELAY_MS)
-  }, [])
-
-  const undoDeleteAction = useCallback(() => {
-    if (directDeleteTimer.current) {
-      clearTimeout(directDeleteTimer.current)
-      directDeleteTimer.current = null
-    }
-    pendingDeleteId.current = null
-    setUndoDelete(null)
-  }, [])
-
-  const handlePartialConfirmed = useCallback((info: PartialInfo) => {
-    if (info.wasMarkedDone) suppressUndoIds.current.add(info.id)
-    const gotStr = info.unit ? `${info.got} ${info.unit}` : String(info.got)
-    setUndoPartial({
-      id:            info.id,
-      label:         `„${info.name}" erhalten (${gotStr})`,
-      originalQty:   info.originalQty || null,
-      wasMarkedDone: info.wasMarkedDone,
-    })
-  }, [])
-
-  // Auto-Abfrage für leere Kategorien
-  useEffect(() => {
-    if (mode !== 'category') {
-      prevCounts.current.clear()
-      return
-    }
-    const counts = new Map<string, number>()
-    for (const c of categories) {
-      const n = items.filter((i) => i.category_id === c.id).length
-      counts.set(c.id, n)
-      if (n > 0) dismissed.current.delete(c.id)
-    }
-    if (!pending) {
-      for (const c of categories) {
-        const prev = prevCounts.current.get(c.id) ?? 0
-        const now  = counts.get(c.id) ?? 0
-        if (prev > 0 && now === 0 && !dismissed.current.has(c.id)) {
-          setPending({ key: c.id, title: c.name })
-          break
-        }
-      }
-    }
-    prevCounts.current = counts
-  }, [items, categories, mode, pending])
-
-  const confirmDelete = async () => {
-    if (!pending) return
-    const p = pending
-    setPending(null)
-    await deleteCategory(p.key)
-  }
-
-  const keepGroup = () => {
-    if (pending) dismissed.current.add(pending.key)
-    setPending(null)
-  }
-
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveId(null)
     const { active, over } = event
@@ -362,359 +143,181 @@ export default function ShoppingList() {
     reorderItems(newFull)
   }
 
-  const toggleCollapse = (key: string) => {
-    setCollapsed((prev) => {
-      const next = new Set(prev)
-      next.has(key) ? next.delete(key) : next.add(key)
-      return next
-    })
-  }
+  const viewEntries: MenuEntry[] = [
+    { header: 'Sortieren nach' },
+    ...SORTS.map((s) => ({
+      label: s.label,
+      checked: sort === s.value,
+      onSelect: () => { setSort(s.value); if (s.value !== 'custom') setReorder(false) },
+    })),
+    'separator',
+    { header: 'Gruppieren nach' },
+    ...MODES.map((m) => ({ label: m.label, checked: mode === m.value, onSelect: () => setMode(m.value) })),
+    'separator',
+    {
+      label: 'Reihenfolge bearbeiten',
+      disabled: items.length < 2,
+      // Von Hand sortieren geht nur in der manuellen Reihenfolge.
+      onSelect: () => { setSort('custom'); setReorder(true) },
+    },
+    { label: 'Neuer Laden …', onSelect: () => setNewGroup('store') },
+    { label: 'Neue Kategorie …', onSelect: () => setNewGroup('category') },
+  ]
 
-  const toggleAddGroup = () => {
-    setAdding((v) => !v)
-    setGroupName('')
-    setGroupError('')
-  }
+  const rowEntries: MenuEntry[] = rowMenu
+    ? [
+        { label: 'Bearbeiten', onSelect: () => setEditing({ item: rowMenu.item, partial: false }) },
+        ...(quantityNumber(rowMenu.item.quantity) !== null
+          ? [{ label: 'Anteil erhalten', onSelect: () => setEditing({ item: rowMenu.item, partial: true }) }]
+          : []),
+        'separator' as const,
+        { label: 'Artikel löschen', destructive: true, onSelect: () => removeItem(rowMenu.item) },
+      ]
+    : []
 
-  const submitGroup = async (e: FormEvent) => {
-    e.preventDefault()
-    const trimmed = groupName.trim()
-    if (!trimmed) return
-    const list = mode === 'store' ? stores : categories
-    if (list.some((g) => g.name.toLowerCase() === trimmed.toLowerCase())) {
-      setGroupError(mode === 'store' ? 'Laden bereits vorhanden' : 'Kategorie bereits vorhanden')
-      return
-    }
-    setGroupError('')
-    if (mode === 'store') await addStore(trimmed)
-    else if (mode === 'category') await addCategory(trimmed)
-    setGroupName('')
-    groupInputRef.current?.focus()
-  }
+  const actions = reordering ? (
+    <button type="button" onClick={() => setReorder(false)} className="min-h-[44px] px-1 text-body font-semibold text-tint">
+      Fertig
+    </button>
+  ) : (
+    <>
+      <button
+        type="button"
+        aria-label="Darstellung und Sortierung"
+        aria-haspopup="menu"
+        onClick={(e) => setViewMenu(e.currentTarget.getBoundingClientRect())}
+        className="flex h-11 w-11 items-center justify-center text-tint active:opacity-60"
+      >
+        <MoreIcon size={26} />
+      </button>
+      <SettingsButton />
+    </>
+  )
 
-  if (loading) return <ShoppingListSkeleton />
+  const open = items.filter((i) => !i.is_done).length
+  const rows = (list: ShoppingItem[]) => (
+    <SortableContext items={list.map((i) => i.id)} strategy={verticalListSortingStrategy}>
+      <div className="divide-y divide-sep">
+        {list.map((item) => (
+          <SortableItem
+            key={item.id}
+            item={item}
+            reordering={reordering}
+            onOpen={(it) => setEditing({ item: it, partial: false })}
+            onMenu={(it, rect) => setRowMenu({ item: it, rect })}
+          />
+        ))}
+      </div>
+    </SortableContext>
+  )
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4 pb-28">
-      {/* Steuerleiste: Sortierung (links) + Gruppierung (rechts) */}
-      <div className="space-y-1.5">
-        <div className="flex justify-end px-1">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.07em] tabular-nums text-zinc-400">
-            {items.length} {items.length === 1 ? 'Eintrag' : 'Einträge'}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          {/* Sortierung */}
-          <div className="flex-1 space-y-1">
-            <div className="flex items-center gap-1 px-0.5">
-              <SortingIcon size={11} strokeWidth={1.75} className="shrink-0 text-zinc-400" />
-              <span className="text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-400">
-                Sortierung
-              </span>
-            </div>
-            <div className="rounded-2xl bg-black/[0.055] p-1">
-              <div className="flex">
-                {SORT_MODES.map((s) => (
-                  <button
-                    key={s.value}
-                    onClick={() => setSort(s.value)}
-                    className={
-                      'flex flex-1 items-center justify-center gap-1 rounded-xl px-1 py-3 text-[13px] font-medium tracking-[-0.1px] transition-all duration-200 ' +
-                      (sort === s.value
-                        ? 'bg-white text-brand-700 shadow-card'
-                        : 'text-zinc-500 hover:text-zinc-700')
-                    }
-                  >
-                    {s.value === 'custom'  && <GripIcon    size={10} />}
-                    {s.value === 'created' && <CalendarIcon size={13} strokeWidth={1.75} />}
-                    {s.value === 'alpha'   && <NameSortIcon size={13} strokeWidth={1.75} />}
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Gruppierung */}
-          <div className="flex-1 space-y-1">
-            <div className="flex items-center gap-1 px-0.5">
-              <GroupingIcon size={11} strokeWidth={1.75} className="shrink-0 text-zinc-400" />
-              <span className="text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-400">
-                Gruppierung
-              </span>
-            </div>
-            <div className="rounded-2xl bg-black/[0.055] p-1">
-              <div className="flex">
-                {MODES.map((m) => (
-                  <button
-                    key={m.value}
-                    onClick={() => {
-                      setMode(m.value)
-                      setAdding(false)
-                      setGroupError('')
-                    }}
-                    className={
-                      'flex flex-1 items-center justify-center gap-1 rounded-xl px-1 py-3 text-[13px] font-medium tracking-[-0.1px] transition-all duration-200 ' +
-                      (mode === m.value
-                        ? 'bg-white text-brand-700 shadow-card'
-                        : 'text-zinc-500 hover:text-zinc-700')
-                    }
-                  >
-                    {m.value === 'store'    && <StoreIcon size={13} strokeWidth={1.75} />}
-                    {m.value === 'category' && <TagIcon   size={13} strokeWidth={1.75} />}
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Liste */}
-      {items.length === 0 ? (
-        <div className="rounded-2xl bg-white py-14 text-center shadow-card ring-1 ring-black/[0.05]">
-          <p className="text-[15px] text-zinc-400">Noch keine Artikel.</p>
-          <p className="mt-1 text-[13px] text-zinc-300">Tippe unten auf das Plus.</p>
-        </div>
-      ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragStart={(e: DragStartEvent) => setActiveId(e.active.id as string)}
-          onDragEnd={handleDragEnd}
-          onDragCancel={() => setActiveId(null)}
-        >
-          <div className="space-y-3">
-            {groups.map((group) => {
-              const isCollapsed = collapsed.has(group.key)
-              return (
-                <div
-                  key={group.key}
-                  className="overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-black/[0.05]"
-                >
-                  {/* Gruppen-Header (nur wenn Titel vorhanden) */}
-                  {group.title && (
-                    <>
-                      <button
-                        onClick={() => toggleCollapse(group.key)}
-                        className="flex w-full items-center justify-between px-4 py-3.5 transition-colors duration-150 active:bg-zinc-50"
-                      >
-                        <span className="flex items-baseline gap-1.5">
-                          <span className="text-[14px] font-semibold tracking-[-0.2px] text-zinc-800">
-                            {group.title}
-                          </span>
-                          {isCollapsed && (
-                            <span className="text-[12px] font-normal text-zinc-400">
-                              ({group.items.length} {group.items.length === 1 ? 'Eintrag' : 'Einträge'})
-                            </span>
-                          )}
-                        </span>
-                        <motion.span
-                          animate={{ rotate: isCollapsed ? 0 : 90 }}
-                          transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
-                          className="text-zinc-400"
-                        >
-                          <ChevronRightIcon size={15} strokeWidth={2.5} />
-                        </motion.span>
-                      </button>
-                      {!isCollapsed && <div className="h-px bg-zinc-100" />}
-                    </>
-                  )}
-
-                  {/* Items – collapsible */}
-                  <AnimatePresence initial={false}>
-                    {!isCollapsed && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-                        style={{ overflow: 'hidden' }}
-                      >
-                        <SortableContext
-                          items={group.items.map((i) => i.id)}
-                          strategy={verticalListSortingStrategy}
-                        >
-                          <div className="divide-y divide-zinc-100">
-                            <AnimatePresence initial={false}>
-                              {group.items.map((item) => (
-                                <SortableItem
-                                  key={item.id}
-                                  item={item}
-                                  onLongPress={(it, rect) => setMenu({ item: it, rect })}
-                                  dragDisabled={sort !== 'custom'}
-                                />
-                              ))}
-                            </AnimatePresence>
-                          </div>
-                        </SortableContext>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              )
-            })}
-          </div>
-
-          <DragOverlay dropAnimation={{ duration: 200, easing: 'cubic-bezier(0.25,0.1,0.25,1)' }}>
-            {activeItem ? <OverlayRow item={activeItem} /> : null}
-          </DragOverlay>
-        </DndContext>
-      )}
-
-      {/* Neue Gruppe – erscheint als natürlicher letzter Eintrag unter der Liste */}
-      <AnimatePresence mode="wait" initial={false}>
-        {mode !== 'all' && (
-          addingGroup ? (
-            <motion.div
-              key="form"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 4 }}
-              transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
-            >
-              <div className="rounded-2xl bg-white p-4 shadow-card ring-1 ring-black/[0.05]">
-                <form onSubmit={submitGroup} className="flex gap-2">
-                  <input
-                    ref={groupInputRef}
-                    autoFocus
-                    value={groupName}
-                    onChange={(e) => { setGroupName(e.target.value); setGroupError('') }}
-                    placeholder={mode === 'store' ? 'Neuer Laden…' : 'Neue Kategorie…'}
-                    className={
-                      'min-w-0 flex-1 rounded-xl px-3.5 py-2.5 text-[14px] text-zinc-900 ' +
-                      'placeholder:text-zinc-400 focus:outline-none focus:ring-2 transition-[box-shadow] duration-150 ' +
-                      (groupError
-                        ? 'bg-red-50 ring-2 ring-red-400'
-                        : 'bg-zinc-50 ring-1 ring-black/[0.08] focus:ring-brand-500')
-                    }
-                  />
-                  <button
-                    type="submit"
-                    disabled={!groupName.trim()}
-                    className="shrink-0 rounded-xl bg-brand-600 px-4 py-2.5 text-[14px] font-semibold text-white transition-all duration-150 hover:bg-brand-700 active:scale-[0.96] disabled:opacity-40"
-                  >
-                    Anlegen
-                  </button>
-                </form>
-                {groupError && (
-                  <p className="mt-1.5 pl-1 text-[12px] font-medium text-red-500">{groupError}</p>
-                )}
-                <div className="mt-3 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => { setAdding(false); setGroupError(''); setGroupName('') }}
-                    className="text-[13px] font-medium text-zinc-400 transition-colors duration-150 hover:text-zinc-600"
-                  >
-                    Abbrechen
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="add-btn"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-            >
-              <AddRow
-                onClick={toggleAddGroup}
-                label={mode === 'store' ? 'Neuer Laden' : 'Neue Kategorie'}
-              />
-            </motion.div>
-          )
-        )}
-      </AnimatePresence>
-
-      {/* FAB */}
-      <button
-        onClick={() => setSheetOpen(true)}
-        className="fixed right-5 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-brand-600 text-white shadow-card-lg transition-transform duration-150 active:scale-90"
-        style={{ bottom: 'calc(env(safe-area-inset-bottom) + 74px)' }}
-        aria-label="Artikel hinzufügen"
+    <div className="relative h-full">
+      <Page
+        title="Einkauf"
+        subtitle={loading ? undefined : plural(open, 'Artikel offen', 'Artikel offen')}
+        actions={actions}
+        fab
       >
-        <PlusIcon size={26} />
-      </button>
-
-      <UndoToast
-        label={undoDelete ? `„${undoDelete.name}" gelöscht` : null}
-        onUndo={undoDeleteAction}
-      />
-      <UndoToast
-        label={undoItem && !undoPartial && !undoDelete ? `„${undoItem.name}" eingekauft` : null}
-        onUndo={undoCheck}
-      />
-      <UndoToast
-        label={undoPartial && !undoDelete ? undoPartial.label : null}
-        onUndo={undoPartialAction}
-        maxWidth="180px"
-      />
-
-      {/* Eingabe-Sheet */}
-      <AddItemForm open={sheetOpen} onClose={() => setSheetOpen(false)} />
-
-      {/* Kontextmenü */}
-      <AnimatePresence>
-        {menu && (
-          <ItemContextMenu
-            item={menu.item}
-            rect={menu.rect}
-            onClose={() => setMenu(null)}
-            onPartialConfirmed={handlePartialConfirmed}
-            onDelete={handleDirectDelete}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* Auto-Lösch-Abfrage (nur Kategorie) */}
-      <AnimatePresence>
-        {pending && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              onClick={keepGroup}
-              data-no-swipe
-              className="fixed inset-0 z-[70] bg-black/25 backdrop-blur-[2px]"
+        {loading ? (
+          <div className="space-y-2" aria-label="Lädt">
+            <SkeletonBlock className="h-14 w-full" />
+            <SkeletonBlock className="h-14 w-full" />
+            <SkeletonBlock className="h-14 w-full" />
+          </div>
+        ) : items.length === 0 ? (
+          loadError ? (
+            <EmptyState title="Liste nicht geladen" text="Prüf deine Verbindung." action={{ label: 'Erneut laden', onClick: () => void reload() }} />
+          ) : (
+            <EmptyState
+              icon={<BasketIcon size={44} />}
+              title="Alles eingekauft"
+              action={{ label: 'Artikel hinzufügen', onClick: () => setAdding(true) }}
             />
-            <div data-no-swipe className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center px-6">
-              <motion.div
-                initial={{ opacity: 0, scale: 0.92, y: 8 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 8 }}
-                transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
-                className="pointer-events-auto w-full max-w-xs rounded-3xl bg-white p-6 text-center shadow-card-lg"
-              >
-                <p className="text-[16px] font-semibold tracking-[-0.3px] text-zinc-900">
-                  Alles eingekauft
-                </p>
-                <p className="mt-1.5 text-[14px] leading-snug text-zinc-500">
-                  „{pending.title}" ist leer. Kategorie jetzt entfernen?
-                </p>
-                <div className="mt-5 flex flex-col gap-2">
-                  <button
-                    onClick={confirmDelete}
-                    className="w-full rounded-xl bg-red-500 py-2.5 text-[14px] font-semibold text-white transition-all duration-150 hover:bg-red-600 active:scale-[0.97]"
-                  >
-                    Löschen
-                  </button>
-                  <button
-                    onClick={keepGroup}
-                    className="w-full rounded-xl bg-zinc-100 py-2.5 text-[14px] font-semibold text-zinc-700 transition-all duration-150 hover:bg-zinc-200 active:scale-[0.97]"
-                  >
-                    Behalten
-                  </button>
-                </div>
-              </motion.div>
+          )
+        ) : (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={(e: DragStartEvent) => setActiveId(e.active.id as string)}
+            onDragEnd={handleDragEnd}
+            onDragCancel={() => setActiveId(null)}
+          >
+            <div className="space-y-5">
+              {groups.map((group) => {
+                const isCollapsed = !!group.title && collapsed.includes(group.key) && !reordering
+                return (
+                  <section key={group.key}>
+                    {group.title && (
+                      <h2>
+                        <button
+                          type="button"
+                          aria-expanded={!isCollapsed}
+                          onClick={() =>
+                            setCollapsed(
+                              isCollapsed
+                                ? collapsed.filter((k) => k !== group.key)
+                                : [...collapsed, group.key],
+                            )
+                          }
+                          className="flex min-h-[2.75rem] w-full items-center gap-2 px-4 text-left"
+                        >
+                          <span className="min-w-0 truncate text-body font-semibold text-label">{group.title}</span>
+                          <span className="text-footnote tabular-nums text-label2">{group.items.length}</span>
+                          <motion.span animate={{ rotate: isCollapsed ? 0 : 90 }} className="ml-auto text-label2" aria-hidden>
+                            <ChevronRightIcon size={15} strokeWidth={2.5} />
+                          </motion.span>
+                        </button>
+                      </h2>
+                    )}
+                    <AnimatePresence initial={false}>
+                      {!isCollapsed && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.22 }}
+                          className="overflow-hidden rounded-xl bg-surface"
+                        >
+                          {rows(group.items)}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </section>
+                )
+              })}
             </div>
-          </>
+            <DragOverlay dropAnimation={{ duration: 180, easing: 'ease' }}>
+              {activeItem ? (
+                <div className="flex min-h-[3.25rem] items-center rounded-xl bg-surface pr-4 shadow-float">
+                  <span className="flex w-14 flex-none justify-center"><CheckCircle checked={activeItem.is_done} /></span>
+                  <span className="flex min-w-0 flex-1 items-center gap-3"><ItemText item={activeItem} /></span>
+                </div>
+              ) : null}
+            </DragOverlay>
+          </DndContext>
         )}
-      </AnimatePresence>
+      </Page>
+
+      {!reordering && <Fab label="Artikel hinzufügen" onClick={() => setAdding(true)} />}
+
+      <Menu anchor={viewMenu} label="Darstellung" entries={viewEntries} onClose={() => setViewMenu(null)} />
+      <Menu
+        anchor={rowMenu?.rect ?? null}
+        label={rowMenu ? `${rowMenu.item.name}, ${formatQuantity(rowMenu.item.quantity, rowMenu.item.unit)}` : 'Artikel'}
+        entries={rowEntries}
+        onClose={() => setRowMenu(null)}
+      />
+
+      <AddItemForm open={adding} onClose={() => setAdding(false)} />
+      <SheetHost open={editing !== null}>
+        {editing && (
+          <ItemSheet item={editing.item} focusPartial={editing.partial} onClose={() => setEditing(null)} />
+        )}
+      </SheetHost>
+      <SheetHost open={newGroup !== null}>
+        {newGroup && <GroupSheet kind={newGroup} onClose={() => setNewGroup(null)} />}
+      </SheetHost>
     </div>
   )
 }

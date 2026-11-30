@@ -23,6 +23,15 @@ export async function updateShoppingItem(id: string, patch: Partial<ShoppingItem
   return supabase.from(TABLE.SHOPPING_ITEMS).update(patch).eq('id', id)
 }
 
+/**
+ * Fuer das automatische Entfernen: loescht NUR, wenn die Zeile auf dem Server
+ * noch abgehakt ist. Hat die andere Person das gerade zurueckgenommen, trifft
+ * das nichts. `data` enthaelt die geloeschten Zeilen.
+ */
+export async function deleteDoneShoppingItem(id: string) {
+  return supabase.from(TABLE.SHOPPING_ITEMS).delete().eq('id', id).eq('is_done', true).select('id')
+}
+
 export async function deleteShoppingItem(id: string) {
   return supabase.from(TABLE.SHOPPING_ITEMS).delete().eq('id', id)
 }

@@ -140,11 +140,11 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
   }
 
   const field =
-    'mt-1.5 w-full rounded-2xl bg-zinc-100 px-4 py-3 text-[15px] text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-400'
+    'mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint'
 
   const chip = (on: boolean) =>
-    'rounded-xl px-3 py-2 text-[13px] font-medium transition-colors duration-150 ' +
-    (on ? 'bg-brand-600 text-white' : 'bg-zinc-100 text-zinc-600')
+    'hit rounded-xl px-3 py-2 text-footnote font-medium transition-colors duration-150 ' +
+    (on ? 'bg-tint text-on-tint' : 'bg-fill/10 text-label2')
 
   const kindLabel = effectiveType === 'expense' ? 'Ausgaben' : 'Einnahme'
   const title = category
@@ -158,15 +158,15 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
   return (
     <BottomSheet open={open} onClose={onClose}>
       <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-[17px] font-semibold tracking-[-0.3px] text-zinc-900">{title}</h2>
+        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">{title}</h2>
         {/* Statt einer Auswahl: der Kontext steht als Satz da, damit klar ist,
             wo das hier landet. */}
         {!category && (
-          <p className="mt-1 text-[13px] text-zinc-500">
+          <p className="mt-1 text-footnote text-label2">
             {parentCategory ? (
               <>
                 unter{' '}
-                <span className="font-medium text-zinc-700">{parentCategory.name}</span>
+                <span className="font-medium text-label">{parentCategory.name}</span>
               </>
             ) : (
               `Eigenständige ${kindLabel === 'Ausgaben' ? 'Ausgaben-Kategorie' : 'Einnahme-Kategorie'}`
@@ -174,8 +174,8 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
           </p>
         )}
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Name</label>
-        <input
+        <label className="mt-4 block text-footnote font-medium text-label2">Name</label>
+        <input aria-label="Name"
           autoFocus={!category}
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -183,7 +183,7 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
           className={field}
         />
         {duplicate && (
-          <p className="mt-1.5 text-[12px] text-red-500">
+          <p className="mt-1.5 text-caption text-negative">
             {parentCategory
               ? `Unter „${parentCategory.name}" gibt es diesen Namen schon.`
               : 'Diesen Namen gibt es als Hauptkategorie schon.'}
@@ -195,8 +195,8 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
             Hauptkategorien gepflegt — Unterkategorien erben ihn. */}
         {effectiveType === 'expense' && !parentCategory && (
           <>
-            <label className="mt-4 block text-[13px] font-medium text-zinc-500">
-              Planungs-Topf <span className="text-zinc-400">(optional)</span>
+            <label className="mt-4 block text-footnote font-medium text-label2">
+              Planungs-Topf <span className="text-label2">(optional)</span>
             </label>
             <div className="mt-1.5 flex flex-wrap gap-2">
               {BUCKETS.map(([id, label]) => (
@@ -204,13 +204,13 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
                   key={id}
                   type="button"
                   onClick={() => setBucket(bucket === id ? null : id)}
-                  className={chip(bucket === id)}
+                  aria-pressed={bucket === id} className={chip(bucket === id)}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            <p className="mt-1.5 text-[12px] leading-snug text-zinc-400">
+            <p className="mt-1.5 text-caption leading-snug text-label2">
               {bucket === 'sparen'
                 ? 'Zählt in der Übersicht als gespartes Geld, nicht als Ausgabe.'
                 : 'Bestimmt später, in welchen der drei Töpfe (50/30/20) diese Ausgaben fallen.'}
@@ -218,20 +218,20 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
           </>
         )}
         {parentCategory && (
-          <p className="mt-4 rounded-2xl bg-zinc-50 px-4 py-3 text-[13px] leading-snug text-zinc-500">
+          <p className="mt-4 rounded-2xl bg-fill/10 px-4 py-3 text-footnote leading-snug text-label2">
             Planungs-Topf und Art kommen von „{parentCategory.name}".
           </p>
         )}
 
         {/* ── Farbe ────────────────────────────────────────────────────────── */}
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Farbe</label>
+        <label className="mt-4 block text-footnote font-medium text-label2">Farbe</label>
         {parentCategory ? (
-          <div className="mt-1.5 flex items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3">
+          <div className="mt-1.5 flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
             <span
-              className="h-6 w-6 shrink-0 rounded-full ring-1 ring-black/10"
+              className="h-6 w-6 shrink-0 rounded-full ring-1 ring-sep"
               style={{ backgroundColor: derivedColor ?? parentCategory.color }}
             />
-            <span className="text-[13px] leading-snug text-zinc-500">
+            <span className="text-footnote leading-snug text-label2">
               Wird aus „{parentCategory.name}" abgeleitet — so bleibt im Diagramm sichtbar,
               was zusammengehört.
             </span>
@@ -247,7 +247,7 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
                 style={{ backgroundColor: c }}
                 className={
                   'h-8 w-8 rounded-full transition-transform duration-150 active:scale-90 ' +
-                  (color === c ? 'ring-2 ring-brand-600 ring-offset-2' : 'ring-1 ring-black/10')
+                  (color === c ? 'ring-2 ring-tint ring-offset-2' : 'ring-1 ring-sep')
                 }
               />
             ))}
@@ -259,11 +259,11 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
             Bearbeiten braucht es den Weg, um falsch Einsortiertes zu heilen. */}
         {category && !hasChildren && moveTargets.length > 0 && (
           <>
-            <label className="mt-5 block text-[13px] font-medium text-zinc-500">
+            <label className="mt-5 block text-footnote font-medium text-label2">
               Einordnung
             </label>
             <div className="mt-1.5 flex flex-wrap gap-2">
-              <button type="button" onClick={() => setParentId(null)} className={chip(parent === null)}>
+              <button type="button" onClick={() => setParentId(null)} aria-pressed={parent === null} className={chip(parent === null)}>
                 Eigenständig
               </button>
               {moveTargets.map((c) => (
@@ -271,7 +271,7 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
                   key={c.id}
                   type="button"
                   onClick={() => setParentId(c.id)}
-                  className={chip(parent === c.id)}
+                  aria-pressed={parent === c.id} className={chip(parent === c.id)}
                 >
                   unter {c.name}
                 </button>
@@ -280,7 +280,7 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
           </>
         )}
         {category && hasChildren && (
-          <p className="mt-4 rounded-2xl bg-zinc-50 px-4 py-3 text-[13px] leading-snug text-zinc-500">
+          <p className="mt-4 rounded-2xl bg-fill/10 px-4 py-3 text-footnote leading-snug text-label2">
             {children.length === 1 ? 'Eine Unterkategorie hängt' : `${children.length} Unterkategorien hängen`}{' '}
             hier dran — deshalb bleibt das eine Hauptkategorie.
           </p>
@@ -289,7 +289,7 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
         <button
           type="submit"
           disabled={!valid || busy}
-          className="mt-5 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
+          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
         >
           {category ? 'Speichern' : 'Anlegen'}
         </button>
@@ -300,12 +300,12 @@ export default function CategorySheet({ open, onClose, category, type, parentId 
               type="button"
               onClick={remove}
               disabled={busy}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-medium text-red-500 transition-colors duration-150 active:bg-red-50 disabled:opacity-40"
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-body font-medium text-negative transition-colors duration-150 active:bg-fill/15 disabled:opacity-40"
             >
               <TrashIcon size={16} />
               Löschen
             </button>
-            <p className="mt-1 text-center text-[12px] leading-snug text-zinc-400">
+            <p className="mt-1 text-center text-caption leading-snug text-label2">
               {hasChildren
                 ? 'Die Unterkategorien bleiben erhalten und werden wieder zu Hauptkategorien.'
                 : 'Bereits gebuchte Umsätze bleiben erhalten, sie verlieren nur ihre Kategorie.'}

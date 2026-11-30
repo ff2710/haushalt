@@ -170,15 +170,17 @@ export default function CsvImport({ open, onClose }: Props) {
     if (batch) close()
   }
 
+  // Ab der Spaltenzuordnung steckt Arbeit drin — ein Tipp daneben darf sie
+  // nicht still verwerfen.
   return (
-    <BottomSheet open={open} onClose={close}>
+    <BottomSheet open={open} onClose={close} dirty={step !== 'pick'}>
       <div className="px-5 pt-2">
-        <h2 className="text-[17px] font-semibold tracking-[-0.3px] text-zinc-900">
+        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
           Umsätze importieren
         </h2>
 
         {error && (
-          <p className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-[13px] leading-snug text-amber-700">
+          <p className="mt-3 rounded-2xl bg-warning/10 px-4 py-3 text-footnote leading-snug text-warning">
             {error}
           </p>
         )}
@@ -186,7 +188,7 @@ export default function CsvImport({ open, onClose }: Props) {
         {/* ---------- Schritt 1: Datei ---------- */}
         {step === 'pick' && (
           <>
-            <p className="mt-2 text-[13px] leading-snug text-zinc-500">
+            <p className="mt-2 text-footnote leading-snug text-label2">
               CSV-Datei aus dem Online-Banking auswählen. Nichts wird sofort gespeichert — du
               siehst vorher jede Zeile.
             </p>
@@ -203,7 +205,7 @@ export default function CsvImport({ open, onClose }: Props) {
             />
             <button
               onClick={() => fileInput.current?.click()}
-              className="mt-4 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80"
+              className="mt-4 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80"
             >
               Datei auswählen
             </button>
@@ -213,7 +215,7 @@ export default function CsvImport({ open, onClose }: Props) {
         {/* ---------- Schritt 2: Spalten zuordnen ---------- */}
         {step === 'map' && (
           <>
-            <p className="mt-2 truncate text-[13px] text-zinc-500">
+            <p className="mt-2 truncate text-footnote text-label2">
               {filename} — {rawRows.length} Zeile(n)
             </p>
 
@@ -223,14 +225,14 @@ export default function CsvImport({ open, onClose }: Props) {
               { label: 'Beschreibung',  value: colDesc,   set: setColDesc,  required: false },
             ].map((f) => (
               <div key={f.label} className="mt-4">
-                <label className="block text-[13px] font-medium text-zinc-500">
+                <label className="block text-footnote font-medium text-label2">
                   {f.label}
-                  {!f.required && <span className="text-zinc-400"> (optional)</span>}
+                  {!f.required && <span className="text-label2"> (optional)</span>}
                 </label>
                 <select
                   value={f.value}
                   onChange={(e) => f.set(Number(e.target.value))}
-                  className="mt-1.5 w-full rounded-2xl bg-zinc-100 px-4 py-3 text-[15px] text-zinc-900 outline-none focus:ring-2 focus:ring-brand-400"
+                  className="mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none focus:ring-2 focus:ring-tint"
                 >
                   <option value={-1}>— nicht zugeordnet —</option>
                   {headers.map((h, i) => (
@@ -244,13 +246,13 @@ export default function CsvImport({ open, onClose }: Props) {
 
             {accounts.length > 0 && (
               <div className="mt-4">
-                <label className="block text-[13px] font-medium text-zinc-500">
+                <label className="block text-footnote font-medium text-label2">
                   Konto (optional)
                 </label>
-                <select
+                <select aria-label="Konto (optional)"
                   value={accountId ?? ''}
                   onChange={(e) => setAcc(e.target.value || null)}
-                  className="mt-1.5 w-full rounded-2xl bg-zinc-100 px-4 py-3 text-[15px] text-zinc-900 outline-none focus:ring-2 focus:ring-brand-400"
+                  className="mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none focus:ring-2 focus:ring-tint"
                 >
                   <option value="">— keins —</option>
                   {accounts.map((a) => (
@@ -265,7 +267,7 @@ export default function CsvImport({ open, onClose }: Props) {
             <button
               onClick={buildReview}
               disabled={!mappingValid || busy}
-              className="mt-5 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
+              className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
             >
               {busy ? 'Prüfe…' : 'Weiter zur Prüfung'}
             </button>
@@ -275,13 +277,13 @@ export default function CsvImport({ open, onClose }: Props) {
         {/* ---------- Schritt 3: Review ---------- */}
         {step === 'review' && (
           <>
-            <div className="mt-3 rounded-2xl bg-zinc-50 px-4 py-3">
-              <p className="text-[13px] text-zinc-600">
-                <span className="font-semibold text-zinc-900">{stats.sel}</span> von {stats.total}{' '}
+            <div className="mt-3 rounded-2xl bg-fill/10 px-4 py-3">
+              <p className="text-footnote text-label2">
+                <span className="font-semibold text-label">{stats.sel}</span> von {stats.total}{' '}
                 Zeilen ausgewählt
               </p>
               {stats.dups > 0 && (
-                <p className="mt-0.5 text-[12px] leading-snug text-amber-700">
+                <p className="mt-0.5 text-caption leading-snug text-warning">
                   {stats.dups} mögliche Dublette(n) gefunden und vorsorglich abgewählt. Du
                   entscheidest.
                 </p>
@@ -295,28 +297,28 @@ export default function CsvImport({ open, onClose }: Props) {
                     onClick={() => toggle(i)}
                     className={
                       'flex w-full items-start gap-3 rounded-2xl p-3 text-left transition-colors duration-150 ' +
-                      (r.include ? 'bg-white shadow-soft' : 'bg-zinc-100/70')
+                      (r.include ? 'bg-surface shadow-soft' : 'bg-fill/10')
                     }
                   >
                     <span
                       className={
-                        'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-[11px] font-bold ' +
+                        'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-caption2 font-bold ' +
                         (r.include
-                          ? 'border-brand-600 bg-brand-600 text-white'
-                          : 'border-zinc-300 text-transparent')
+                          ? 'border-tint bg-tint text-on-tint'
+                          : 'border-label3 text-transparent')
                       }
                     >
                       ✓
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-medium text-zinc-900">
+                      <span className="block truncate text-subhead font-medium text-label">
                         {r.description || '(ohne Beschreibung)'}
                       </span>
-                      <span className="mt-0.5 block text-[12px] text-zinc-400">
+                      <span className="mt-0.5 block text-caption text-label2">
                         {formatDate(r.date)}
                       </span>
                       {r.duplicateOf && (
-                        <span className="mt-1 block rounded-lg bg-amber-50 px-2 py-1 text-[11px] leading-snug text-amber-700">
+                        <span className="mt-1 block rounded-lg bg-warning/10 px-2 py-1 text-caption2 leading-snug text-warning">
                           Sieht aus wie „{r.duplicateOf.description || 'ohne Beschreibung'}" vom{' '}
                           {formatDate(r.duplicateOf.date)}
                         </span>
@@ -324,8 +326,8 @@ export default function CsvImport({ open, onClose }: Props) {
                     </span>
                     <span
                       className={
-                        'shrink-0 text-[14px] font-semibold tabular-nums ' +
-                        (r.type === 'income' ? 'text-emerald-600' : 'text-zinc-900')
+                        'shrink-0 text-subhead font-semibold tabular-nums ' +
+                        (r.type === 'income' ? 'text-positive' : 'text-label')
                       }
                     >
                       {r.type === 'income' ? '+' : '−'}
@@ -339,14 +341,14 @@ export default function CsvImport({ open, onClose }: Props) {
             <button
               onClick={runImport}
               disabled={busy || stats.sel === 0}
-              className="mt-4 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
+              className="mt-4 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
             >
               {busy ? 'Importiere…' : `${stats.sel} Umsätze importieren`}
             </button>
             <button
               onClick={() => setStep('map')}
               disabled={busy}
-              className="mt-2 w-full rounded-2xl py-3 text-[15px] font-medium text-zinc-500 transition-colors duration-150 active:bg-zinc-100"
+              className="mt-2 w-full rounded-2xl py-3 text-body font-medium text-label2 transition-colors duration-150 active:bg-fill/15"
             >
               Zurück
             </button>

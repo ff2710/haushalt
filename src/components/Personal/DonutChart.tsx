@@ -72,7 +72,15 @@ export default function DonutChart({
   return (
     <div className="sm:flex sm:items-center sm:gap-6">
       <div className="flex shrink-0 justify-center">
-        <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} className="block">
+        {/* Die Liste darunter ist die Datentabelle zum Ring. */}
+        <svg
+          role="img"
+          aria-label={`${centerLabel}: ${formatMoney(centerValue ?? total)}. Einzelposten in der Liste darunter.`}
+          width={SIZE}
+          height={SIZE}
+          viewBox={`0 0 ${SIZE} ${SIZE}`}
+          className="block"
+        >
           <g transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}>
             <circle
               cx={SIZE / 2}
@@ -80,7 +88,7 @@ export default function DonutChart({
               r={R}
               fill="none"
               strokeWidth={THICKNESS}
-              className="stroke-zinc-100"
+              className="stroke-fill/15"
             />
             {segments.map((s) => (
               <circle
@@ -103,7 +111,7 @@ export default function DonutChart({
             dominantBaseline="central"
             fontSize={17}
             fontWeight={600}
-            className="fill-zinc-900"
+            className="fill-label"
           >
             {formatMoney(centerValue ?? total)}
           </text>
@@ -113,7 +121,7 @@ export default function DonutChart({
             textAnchor="middle"
             dominantBaseline="central"
             fontSize={11}
-            className="fill-zinc-400"
+            className="fill-label2"
           >
             {centerLabel}
           </text>
@@ -122,32 +130,32 @@ export default function DonutChart({
 
       <ul className="mt-4 min-w-0 flex-1 sm:mt-0">
         {slices.length === 0 && (
-          <li className="py-3 text-[14px] text-zinc-400">Keine Buchungen in diesem Zeitraum</li>
+          <li className="py-3 text-subhead text-label2">Keine Buchungen in diesem Zeitraum</li>
         )}
         {slices.map((s) => (
           <li key={s.id}>
             <button
               onClick={() => onSelect(s)}
-              className="flex w-full items-center gap-2.5 py-[9px] text-left transition-colors duration-100 active:bg-zinc-50"
+              className="flex w-full items-center gap-2.5 py-[9px] text-left transition-colors duration-100 active:bg-fill/15"
               style={s.indented ? { paddingLeft: 22 } : undefined}
             >
               <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/10"
+                className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-sep"
                 style={{ backgroundColor: s.color }}
               />
               <span
                 className={
                   'min-w-0 flex-1 truncate ' +
-                  (s.indented ? 'text-[13px] text-zinc-600' : 'text-[14px] text-zinc-900')
+                  (s.indented ? 'text-footnote text-label2' : 'text-subhead text-label')
                 }
               >
                 {s.name}
-                <span className="text-zinc-400"> ({s.count})</span>
+                <span className="text-label2"> ({s.count})</span>
               </span>
-              <span className="shrink-0 text-[14px] font-medium tabular-nums text-zinc-900">
+              <span className="shrink-0 text-subhead font-medium tabular-nums text-label">
                 {value(s.value)}
               </span>
-              <ChevronRightIcon size={13} strokeWidth={2.5} className="shrink-0 text-zinc-300" />
+              <ChevronRightIcon size={13} strokeWidth={2.5} className="shrink-0 text-label3" />
             </button>
           </li>
         ))}

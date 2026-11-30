@@ -348,3 +348,13 @@ export function WalletIcon(p: IconProps) {
     </IconBase>
   )
 }
+
+/** "Weitere Optionen": drei Punkte im Kreis. */
+export function MoreIcon(p: IconProps) {
+  return (
+    <IconBase {...p}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M7.9 12h.01M12 12h.01M16.1 12h.01" strokeWidth={2.4} />
+    </IconBase>
+  )
+}

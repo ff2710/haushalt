@@ -45,20 +45,20 @@ export default function PlanningPots() {
                   {i > 0 && sep}
                   <button
                     onClick={() => show(p)}
-                    className={`${rowCls} transition-colors duration-100 active:bg-zinc-50`}
+                    className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
                   >
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline justify-between gap-3">
                         <span
                           className={
-                            'truncate text-[15px] font-medium ' +
-                            (p.active ? 'text-zinc-900' : 'text-zinc-400')
+                            'truncate text-body font-medium ' +
+                            (p.active ? 'text-label' : 'text-label2')
                           }
                         >
                           {p.name}
                           {!p.active && ' · pausiert'}
                         </span>
-                        <span className="shrink-0 text-[15px] font-semibold tabular-nums text-zinc-900">
+                        <span className="shrink-0 text-body font-semibold tabular-nums text-label">
                           {formatMoney(current)}
                         </span>
                       </span>
@@ -68,12 +68,12 @@ export default function PlanningPots() {
                           <span className="mt-1.5 block">
                             <Bar
                               ratio={target > 0 ? current / target : 0}
-                              className={full ? 'bg-emerald-500' : 'bg-teal-500'}
+                              className={full ? 'bg-positive/100' : 'bg-teal-500'}
                             />
                           </span>
-                          <span className="mt-1 block text-[12px] text-zinc-400">
+                          <span className="mt-1 block text-caption text-label2">
                             {full ? (
-                              <span className="text-emerald-600">Ziel erreicht</span>
+                              <span className="text-positive">Ziel erreicht</span>
                             ) : (
                               <>noch {formatMoney(target - current)} bis {formatMoney(target)}</>
                             )}
@@ -82,13 +82,13 @@ export default function PlanningPots() {
                           </span>
                         </>
                       ) : (
-                        <span className="mt-1 block text-[12px] text-zinc-400">
+                        <span className="mt-1 block text-caption text-label2">
                           ohne Ziel — nimmt auf, was übrig bleibt
                           {accountName(p.account_id) && ` · ${accountName(p.account_id)}`}
                         </span>
                       )}
                     </span>
-                    <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-zinc-300" />
+                    <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-label3" />
                   </button>
                 </div>
               )
@@ -101,13 +101,13 @@ export default function PlanningPots() {
         <section>
           <div className={`${card} p-4`}>
             <div className="flex items-baseline justify-between gap-3">
-              <span className="text-[14px] text-zinc-500">In allen Töpfen</span>
-              <span className="text-[17px] font-semibold tabular-nums text-zinc-900">
+              <span className="text-subhead text-label2">In allen Töpfen</span>
+              <span className="text-body font-semibold tabular-nums text-label">
                 {formatMoney(gesamt)}
               </span>
             </div>
             {ziel > 0 && (
-              <p className="mt-1 text-[12px] text-zinc-400">
+              <p className="mt-1 text-caption text-label2">
                 von {formatMoney(ziel)} angestrebt
               </p>
             )}

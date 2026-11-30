@@ -44,15 +44,15 @@ export default function PasswordForm({ onDone, submitLabel = 'Passwort speichern
   }
 
   const inputCls =
-    'w-full rounded-xl bg-zinc-50 ring-1 ring-black/[0.10] px-4 py-3 text-[15px] ' +
-    'text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 ' +
-    'focus:ring-brand-500 transition-[box-shadow] duration-150'
+    'w-full rounded-xl bg-fill/10 px-4 py-3 text-body ' +
+    'text-label placeholder:text-label2/70 focus:outline-none focus:ring-2 ' +
+    'focus:ring-tint transition-[box-shadow] duration-150'
 
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="space-y-1.5">
-        <label className="block text-[13px] font-medium text-zinc-600">Neues Passwort</label>
-        <input
+        <label className="block text-footnote font-medium text-label2">Neues Passwort</label>
+        <input aria-label="Neues Passwort"
           type="password"
           required
           minLength={MIN_LENGTH}
@@ -63,13 +63,13 @@ export default function PasswordForm({ onDone, submitLabel = 'Passwort speichern
           placeholder="••••••••"
         />
         {tooShort && (
-          <p className="text-[12px] text-zinc-400">Mindestens {MIN_LENGTH} Zeichen.</p>
+          <p className="text-caption text-label2">Mindestens {MIN_LENGTH} Zeichen.</p>
         )}
       </div>
 
       <div className="space-y-1.5">
-        <label className="block text-[13px] font-medium text-zinc-600">Wiederholen</label>
-        <input
+        <label className="block text-footnote font-medium text-label2">Wiederholen</label>
+        <input aria-label="Wiederholen"
           type="password"
           required
           autoComplete="new-password"
@@ -79,17 +79,17 @@ export default function PasswordForm({ onDone, submitLabel = 'Passwort speichern
           placeholder="••••••••"
         />
         {mismatch && (
-          <p className="text-[12px] text-red-500">Die Passwörter stimmen nicht überein.</p>
+          <p className="text-caption text-negative">Die Passwörter stimmen nicht überein.</p>
         )}
       </div>
 
       {error && (
-        <p className="rounded-xl bg-red-50 px-4 py-2.5 text-[13px] leading-snug text-red-700">
+        <p className="rounded-xl bg-negative/10 px-4 py-2.5 text-footnote leading-snug text-negative">
           {error}
         </p>
       )}
       {done && !error && (
-        <p className="rounded-xl bg-emerald-50 px-4 py-2.5 text-[13px] leading-snug text-emerald-700">
+        <p className="rounded-xl bg-positive/10 px-4 py-2.5 text-footnote leading-snug text-positive">
           Passwort geändert.
         </p>
       )}
@@ -97,7 +97,7 @@ export default function PasswordForm({ onDone, submitLabel = 'Passwort speichern
       <button
         type="submit"
         disabled={!valid || busy}
-        className="w-full rounded-xl bg-brand-600 py-3 text-[15px] font-semibold text-white transition-all duration-150 hover:bg-brand-700 active:scale-[0.97] disabled:opacity-55"
+        className="w-full rounded-xl bg-tint py-3 text-body font-semibold text-on-tint transition-all duration-150 active:scale-[0.97] disabled:opacity-55"
       >
         {busy ? 'Bitte warten…' : submitLabel}
       </button>

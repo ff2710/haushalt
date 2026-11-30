@@ -74,7 +74,8 @@ export default function AccountSheet({ open, onClose, account }: Props) {
       })),
     )
     setBusy(false)
-  }, [open, account, savedLocations])
+    // Nur beim Oeffnen (siehe TransactionSheet).
+  }, [open, account?.id])
 
   const isCash = type === 'bar'
   /** Genau ein Bargeld-Konto je Person (per Teil-Unique-Index gesichert).
@@ -108,28 +109,37 @@ export default function AccountSheet({ open, onClose, account }: Props) {
     // Orte abgleichen: entfernte loeschen, geaenderte aktualisieren, neue
     // anlegen. Laeuft fuer bestehende UND neu angelegte Konten — beim
     // Neuanlegen fehlte das, wodurch gleich mitgetippte Orte still verfielen.
-    const syncLocations = async (accountId: string) => {
+    const syncLocations = async (accountId: string): Promise<boolean> => {
+      let allSaved = true
       const keptIds = new Set(locations.filter((l) => l.id).map((l) => l.id as string))
       for (const saved of savedLocations) {
-        if (!keptIds.has(saved.id)) await deleteCashLocation(saved.id)
+        if (!keptIds.has(saved.id)) allSaved = (await deleteCashLocation(saved.id)) && allSaved
       }
       for (const [i, draft] of locations.entries()) {
         const amount = num(draft.amount)
         const label = draft.name.trim() || `Ort ${i + 1}`
         if (!draft.id) {
-          await addCashLocation({ account_id: accountId, name: label, amount, position: i })
+          const row = await addCashLocation({ account_id: accountId, name: label, amount, position: i })
+          // Die id merken: ein zweiter Speicherversuch legt den Ort sonst
+          // doppelt an.
+          if (row) setLocations((l) => l.map((x, j) => (j === i ? { ...x, id: row.id } : x)))
+          allSaved = !!row && allSaved
           continue
         }
         const before = savedLocations.find((l) => l.id === draft.id)
         if (!before) continue
         if (before.name !== label || Number(before.amount) !== amount || before.position !== i) {
-          await updateCashLocation(draft.id, { name: label, amount, position: i })
+          const changed = await updateCashLocation(draft.id, { name: label, amount, position: i })
+          allSaved = changed && allSaved
         }
       }
+      return allSaved
     }
 
+    let ok = true
+
     if (account) {
-      await updateAccount(account.id, {
+      ok = await updateAccount(account.id, {
         name: trimmed,
         type,
         is_hub: isHub,
@@ -137,7 +147,7 @@ export default function AccountSheet({ open, onClose, account }: Props) {
         stated_balance: stated,
         position: account.position,
       })
-      await syncLocations(account.id)
+      if (ok) ok = await syncLocations(account.id)
     } else {
       const created = await addAccount({
         name: trimmed,
@@ -153,32 +163,35 @@ export default function AccountSheet({ open, onClose, account }: Props) {
         setBusy(false)
         return
       }
+      // Das Konto steht jetzt. Fehlt ein Ort, schliesst das Sheet trotzdem:
+      // ein zweites Speichern legte sonst ein zweites Konto an. Der Hinweis
+      // sagt, was fehlt.
       if (locations.length > 0) await syncLocations(created.id)
     }
     setBusy(false)
-    onClose()
+    if (ok) onClose()
   }
 
   const remove = async () => {
     if (!account || busy || isLastCash) return
     setBusy(true)
-    await deleteAccount(account.id)
+    const ok = await deleteAccount(account.id)
     setBusy(false)
-    onClose()
+    if (ok) onClose()
   }
 
   const field =
-    'w-full rounded-2xl bg-zinc-100 px-4 py-3 text-[15px] text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-400'
+    'w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint'
 
   return (
     <BottomSheet open={open} onClose={onClose}>
       <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-[17px] font-semibold tracking-[-0.3px] text-zinc-900">
+        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
           {account ? 'Konto bearbeiten' : 'Neues Konto'}
         </h2>
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Name</label>
-        <input
+        <label className="mt-4 block text-footnote font-medium text-label2">Name</label>
+        <input aria-label="Name"
           autoFocus={!account}
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -186,7 +199,7 @@ export default function AccountSheet({ open, onClose, account }: Props) {
           className={'mt-1.5 ' + field}
         />
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Art</label>
+        <label className="mt-4 block text-footnote font-medium text-label2">Art</label>
         <div className="mt-1.5 flex flex-wrap gap-2">
           {ACCOUNT_TYPES.map((t) => {
             // Das Bargeld-Konto bleibt eines; ein zweites gibt es nicht.
@@ -198,12 +211,12 @@ export default function AccountSheet({ open, onClose, account }: Props) {
                 disabled={locked}
                 onClick={() => setType(t.id)}
                 className={
-                  'rounded-xl px-3 py-2 text-[13px] font-medium transition-colors duration-150 ' +
+                  'hit rounded-xl px-3 py-2 text-footnote font-medium transition-colors duration-150 ' +
                   (type === t.id
-                    ? 'bg-brand-600 text-white'
+                    ? 'bg-tint text-on-tint'
                     : locked
-                      ? 'bg-zinc-50 text-zinc-300'
-                      : 'bg-zinc-100 text-zinc-600')
+                      ? 'bg-fill/10 text-label2'
+                      : 'bg-fill/10 text-label2')
                 }
               >
                 {t.label}
@@ -221,32 +234,32 @@ export default function AccountSheet({ open, onClose, account }: Props) {
           <>
             {locations.length === 0 ? (
               <>
-                <label className="mt-4 block text-[13px] font-medium text-zinc-500">
+                <label className="mt-4 block text-footnote font-medium text-label2">
                   Wie viel hast du gerade?
                 </label>
-                <input
+                <input aria-label="Wie viel hast du gerade?"
                   inputMode="decimal"
                   value={cashRaw}
                   onChange={(e) => setCashRaw(e.target.value)}
                   placeholder="0,00"
                   className={'mt-1.5 ' + field}
                 />
-                <p className="mt-1.5 text-[12px] leading-snug text-zinc-400">
+                <p className="mt-1.5 text-caption leading-snug text-label2">
                   Selbst gezählt — Buchungen auf dieses Konto verändern den Stand nicht.
                 </p>
               </>
             ) : (
               <div className="mt-4 flex items-baseline justify-between">
-                <span className="text-[13px] font-medium text-zinc-500">Bestand</span>
-                <span className="text-[15px] font-semibold tabular-nums text-zinc-900">
+                <span className="text-footnote font-medium text-label2">Bestand</span>
+                <span className="text-body font-semibold tabular-nums text-label">
                   {formatMoney(locationTotal)}
                 </span>
               </div>
             )}
 
             <div className="mt-4 flex items-center justify-between gap-3">
-              <span className="text-[13px] font-medium text-zinc-500">
-                Orte <span className="text-zinc-400">(optional)</span>
+              <span className="text-footnote font-medium text-label2">
+                Orte <span className="text-label2">(optional)</span>
               </span>
               <AddButton
                 subtle
@@ -261,7 +274,7 @@ export default function AccountSheet({ open, onClose, account }: Props) {
             </div>
 
             {locations.length === 0 ? (
-              <p className="mt-1 text-[12px] leading-snug text-zinc-400">
+              <p className="mt-1 text-caption leading-snug text-label2">
                 Nur falls du getrennt führen willst, was wo liegt — Geldbeutel, Schublade,
                 Urlaubskasse. Dann ist der Bestand deren Summe.
               </p>
@@ -277,7 +290,7 @@ export default function AccountSheet({ open, onClose, account }: Props) {
                         )
                       }
                       placeholder={`Ort ${i + 1}`}
-                      className="min-w-0 flex-1 rounded-2xl bg-zinc-100 px-3.5 py-2.5 text-[14px] text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-400"
+                      className="min-w-0 flex-1 rounded-2xl bg-fill/10 px-3.5 py-2.5 text-subhead text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint"
                     />
                     <input
                       inputMode="decimal"
@@ -288,7 +301,7 @@ export default function AccountSheet({ open, onClose, account }: Props) {
                         )
                       }
                       placeholder="0,00"
-                      className="w-24 shrink-0 rounded-2xl bg-zinc-100 px-3 py-2.5 text-right text-[14px] tabular-nums text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-400"
+                      className="w-24 shrink-0 rounded-2xl bg-fill/10 px-3 py-2.5 text-right text-subhead tabular-nums text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint"
                     />
                     <button
                       type="button"
@@ -305,7 +318,7 @@ export default function AccountSheet({ open, onClose, account }: Props) {
                         }
                         setLocations(rest)
                       }}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors duration-150 active:bg-black/[0.06]"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-label2 transition-colors duration-150 active:bg-fill/15"
                     >
                       <MinusCircleIcon size={18} />
                     </button>
@@ -317,37 +330,37 @@ export default function AccountSheet({ open, onClose, account }: Props) {
         )}
 
         {cashInvalid && (
-          <p role="alert" className="mt-1.5 text-[12px] text-red-600">
+          <p role="alert" className="mt-1.5 text-caption text-negative">
             Bitte Beträge eindeutig eingeben, z. B. 1.234,50
           </p>
         )}
 
         <div className="mt-4 space-y-2">
-          <label className="flex items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3">
+          <label className="flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
             <input
               type="checkbox"
               checked={isHub}
               onChange={(e) => setIsHub(e.target.checked)}
-              className="h-4 w-4 accent-brand-600"
+              className="h-4 w-4 accent-tint"
             />
-            <span className="text-[14px] text-zinc-700">
+            <span className="text-subhead text-label">
               Hauptkonto (Hub)
-              <span className="block text-[12px] text-zinc-400">
+              <span className="block text-caption text-label2">
                 Zentrales Verrechnungskonto — nur eines möglich
               </span>
             </span>
           </label>
 
-          <label className="flex items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3">
+          <label className="flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
             <input
               type="checkbox"
               checked={isShared}
               onChange={(e) => setIsShared(e.target.checked)}
-              className="h-4 w-4 accent-brand-600"
+              className="h-4 w-4 accent-tint"
             />
-            <span className="text-[14px] text-zinc-700">
+            <span className="text-subhead text-label">
               Gemeinschaftskonto
-              <span className="block text-[12px] text-zinc-400">
+              <span className="block text-caption text-label2">
                 Nur als Bezug — die gemeinsamen Daten bleiben im Gemeinsam-Bereich
               </span>
             </span>
@@ -357,7 +370,7 @@ export default function AccountSheet({ open, onClose, account }: Props) {
         <button
           type="submit"
           disabled={!name.trim() || busy || cashInvalid}
-          className="mt-5 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
+          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
         >
           {account ? 'Speichern' : 'Konto anlegen'}
         </button>
@@ -367,14 +380,14 @@ export default function AccountSheet({ open, onClose, account }: Props) {
             type="button"
             onClick={remove}
             disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-medium text-red-500 transition-colors duration-150 active:bg-red-50 disabled:opacity-40"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-body font-medium text-negative transition-colors duration-150 active:bg-fill/15 disabled:opacity-40"
           >
             <TrashIcon size={16} />
             Konto löschen
           </button>
         )}
         {isLastCash && (
-          <p className="mt-2 text-center text-[12px] leading-snug text-zinc-400">
+          <p className="mt-2 text-center text-caption leading-snug text-label2">
             Dein einziges Bargeld-Konto bleibt erhalten — es soll immer eines geben.
           </p>
         )}

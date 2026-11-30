@@ -35,7 +35,9 @@ export default function TransactionSheet({ open, onClose, transaction }: Props) 
     setAccount(transaction?.account_id ?? accounts.find((a) => a.is_hub)?.id ?? null)
     setCat(transaction?.category_id ?? null)
     setBusy(false)
-  }, [open, transaction, accounts])
+    // Nur beim Oeffnen: ein Nachladen im Hintergrund darf Getipptes nicht
+    // zuruecksetzen.
+  }, [open, transaction?.id])
 
   // Betrag immer positiv speichern — die Richtung steckt in `type`.
   const amount = parseEuroInput(amountRaw)
@@ -60,34 +62,33 @@ export default function TransactionSheet({ open, onClose, transaction }: Props) 
       source_ref: null,
     }
 
-    if (transaction) await updateTransaction(transaction.id, payload)
-    else await addTransaction(payload)
-
+    const ok = transaction ? await updateTransaction(transaction.id, payload) : !!(await addTransaction(payload))
     setBusy(false)
-    onClose()
+    // Bei einem Fehler bleibt das Sheet mit allen Eingaben offen.
+    if (ok) onClose()
   }
 
   const remove = async () => {
     if (!transaction || busy) return
     setBusy(true)
-    await deleteTransaction(transaction.id)
+    const ok = await deleteTransaction(transaction.id)
     setBusy(false)
-    onClose()
+    if (ok) onClose()
   }
 
   const chip = (active: boolean) =>
-    'rounded-xl px-3 py-2 text-[13px] font-medium transition-colors duration-150 ' +
-    (active ? 'bg-brand-600 text-white' : 'bg-zinc-100 text-zinc-600')
+    'hit rounded-xl px-3 py-2 text-footnote font-medium transition-colors duration-150 ' +
+    (active ? 'bg-tint text-on-tint' : 'bg-fill/10 text-label2')
 
   return (
     <BottomSheet open={open} onClose={onClose}>
       <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-[17px] font-semibold tracking-[-0.3px] text-zinc-900">
+        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
           {transaction ? 'Umsatz bearbeiten' : 'Neuer Umsatz'}
         </h2>
 
         {/* Richtung */}
-        <div className="mt-4 flex gap-1 rounded-2xl bg-zinc-100 p-1">
+        <div className="mt-4 flex gap-1 rounded-2xl bg-fill/10 p-1">
           {(
             [
               { id: 'expense' as const, label: 'Ausgabe' },
@@ -102,8 +103,8 @@ export default function TransactionSheet({ open, onClose, transaction }: Props) 
                 setCat(null) // Kategorien sind nach Richtung getrennt
               }}
               className={
-                'flex-1 rounded-xl py-2 text-[14px] font-semibold transition-colors duration-150 ' +
-                (type === t.id ? 'bg-white text-brand-600 shadow-sm' : 'text-zinc-400')
+                'flex-1 rounded-xl py-2 text-subhead font-semibold transition-colors duration-150 ' +
+                (type === t.id ? 'bg-surface text-tint shadow-sm' : 'text-label2')
               }
             >
               {t.label}
@@ -111,50 +112,50 @@ export default function TransactionSheet({ open, onClose, transaction }: Props) 
           ))}
         </div>
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Betrag</label>
+        <label className="mt-4 block text-footnote font-medium text-label2">Betrag</label>
         <div className="relative mt-1.5">
-          <input
+          <input aria-label="Betrag"
             autoFocus={!transaction}
             inputMode="decimal"
             value={amountRaw}
             onChange={(e) => setAmount(e.target.value)}
             placeholder="0,00"
-            className="w-full rounded-2xl bg-zinc-100 px-4 py-3 pr-10 text-[17px] font-semibold tabular-nums text-zinc-900 outline-none placeholder:font-normal placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-400"
+            className="w-full rounded-2xl bg-fill/10 px-4 py-3 pr-10 text-body font-semibold tabular-nums text-label outline-none placeholder:font-normal placeholder:text-label2/70 focus:ring-2 focus:ring-tint"
           />
-          <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[15px] text-zinc-400">
+          <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-body text-label2">
             €
           </span>
         </div>
         {isBadEuroInput(amountRaw) && (
-          <p role="alert" className="mt-1.5 text-[12px] text-red-600">Bitte eindeutig eingeben, z. B. 1.234,50</p>
+          <p role="alert" className="mt-1.5 text-caption text-negative">Bitte eindeutig eingeben, z. B. 1.234,50</p>
         )}
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Beschreibung</label>
-        <input
+        <label className="mt-4 block text-footnote font-medium text-label2">Beschreibung</label>
+        <input aria-label="Beschreibung"
           value={description}
           onChange={(e) => setDesc(e.target.value)}
           placeholder="z. B. Wocheneinkauf"
-          className="mt-1.5 w-full rounded-2xl bg-zinc-100 px-4 py-3 text-[15px] text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-400"
+          className="mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint"
         />
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Datum</label>
-        <input
+        <label className="mt-4 block text-footnote font-medium text-label2">Datum</label>
+        <input aria-label="Datum"
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
-          className="mt-1.5 w-full rounded-2xl bg-zinc-100 px-4 py-3 text-[15px] text-zinc-900 outline-none focus:ring-2 focus:ring-brand-400"
+          className="mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none focus:ring-2 focus:ring-tint"
         />
 
         {accounts.length > 0 && (
           <>
-            <label className="mt-4 block text-[13px] font-medium text-zinc-500">Konto</label>
+            <label className="mt-4 block text-footnote font-medium text-label2">Konto</label>
             <div className="mt-1.5 flex flex-wrap gap-2">
               {accounts.map((a) => (
                 <button
                   key={a.id}
                   type="button"
                   onClick={() => setAccount(accountId === a.id ? null : a.id)}
-                  className={chip(accountId === a.id)}
+                  aria-pressed={accountId === a.id} className={chip(accountId === a.id)}
                 >
                   {a.name}
                 </button>
@@ -165,14 +166,14 @@ export default function TransactionSheet({ open, onClose, transaction }: Props) 
 
         {visibleCategories.length > 0 && (
           <>
-            <label className="mt-4 block text-[13px] font-medium text-zinc-500">Kategorie</label>
+            <label className="mt-4 block text-footnote font-medium text-label2">Kategorie</label>
             <div className="mt-1.5 flex flex-wrap gap-2">
               {visibleCategories.map((c) => (
                 <button
                   key={c.id}
                   type="button"
                   onClick={() => setCat(categoryId === c.id ? null : c.id)}
-                  className={chip(categoryId === c.id)}
+                  aria-pressed={categoryId === c.id} className={chip(categoryId === c.id)}
                 >
                   {c.name}
                 </button>
@@ -184,7 +185,7 @@ export default function TransactionSheet({ open, onClose, transaction }: Props) 
         <button
           type="submit"
           disabled={!valid || busy}
-          className="mt-5 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
+          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
         >
           {transaction ? 'Speichern' : 'Umsatz erfassen'}
         </button>
@@ -194,7 +195,7 @@ export default function TransactionSheet({ open, onClose, transaction }: Props) 
             type="button"
             onClick={remove}
             disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-medium text-red-500 transition-colors duration-150 active:bg-red-50 disabled:opacity-40"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-body font-medium text-negative transition-colors duration-150 active:bg-fill/15 disabled:opacity-40"
           >
             <TrashIcon size={16} />
             Umsatz löschen

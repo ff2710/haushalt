@@ -11,8 +11,8 @@ export default function AvatarCircle({
   name,
   avatarUrl,
   size = 48,
-  bgClassName   = 'bg-brand-600/10',
-  textClassName = 'text-brand-600',
+  bgClassName   = 'bg-tint/10',
+  textClassName = 'text-tint',
   className     = '',
 }: AvatarCircleProps) {
   const initial   = name.trim()[0]?.toUpperCase() ?? '?'

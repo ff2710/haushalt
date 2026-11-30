@@ -7,6 +7,8 @@ import {
 } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import { pending } from '../lib/pending'
+import { authErrorText } from '../lib/authErrors'
 import * as profileService from '../services/profileService'
 import type { Profile } from '../types'
 
@@ -105,15 +107,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
-    return { error: error ? error.message : null }
+    return { error: error ? authErrorText(error.message) : null }
   }
 
   const signUp = async (email: string, password: string) => {
     const { error } = await supabase.auth.signUp({ email, password })
-    return { error: error ? error.message : null }
+    return { error: error ? authErrorText(error.message) : null }
   }
 
   const signOut = async () => {
+    // Ausstehende Loeschungen noch mit gueltiger Anmeldung schreiben.
+    await pending.flush()
     await supabase.auth.signOut()
   }
 
@@ -123,12 +127,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: redirectUrl(),
     })
-    return { error: error ? error.message : null }
+    return { error: error ? authErrorText(error.message) : null }
   }
 
   const updatePassword = async (password: string) => {
     const { error } = await supabase.auth.updateUser({ password })
-    if (error) return { error: error.message }
+    if (error) return { error: authErrorText(error.message) }
     writeRecoveryFlag(false)
     setRecovery(false)
     return { error: null }

@@ -2,82 +2,77 @@ import { motion } from 'framer-motion'
 import { useApp } from '../../context/AppContext'
 import AvatarCircle from '../ui/AvatarCircle'
 import { computeBalance, formatMoney } from '../../lib/utils'
-import type { AvatarRole } from '../../types'
+import { openDebt } from '../../lib/settle'
+import type { AvatarRole, Person } from '../../types'
+
+// Die Saldo-Uebersicht: beide stehen FEST links und rechts (der Haushalt hat
+// genau zwei Personen). Der Pfeil zeigt zu der Person, die Geld bekommt.
+// Die Karte ist in Hell und Dunkel bewusst dunkel.
+
+const ROLE: Record<AvatarRole, { ring: string; bg: string; text: string; name: string }> = {
+  debtor:   { ring: 'ring-2 ring-red-400/50',     bg: 'bg-red-500/25',     text: 'text-red-200',     name: 'text-red-300' },
+  creditor: { ring: 'ring-2 ring-emerald-400/50', bg: 'bg-emerald-500/25', text: 'text-emerald-200', name: 'text-emerald-300' },
+  neutral:  { ring: '',                           bg: 'bg-white/[0.08]',   text: 'text-zinc-300',    name: 'text-zinc-400' },
+}
 
 function RoleAvatar({ name, avatarUrl, role }: { name: string; avatarUrl?: string | null; role: AvatarRole }) {
-  const circleCls =
-    role === 'debtor'   ? 'ring-2 ring-red-400/50' :
-    role === 'creditor' ? 'ring-2 ring-emerald-400/50' : ''
-
-  const bgClassName =
-    role === 'debtor'   ? 'bg-red-500/25' :
-    role === 'creditor' ? 'bg-emerald-500/25' :
-                          'bg-white/[0.08]'
-
-  const textClassName =
-    role === 'debtor'   ? 'text-red-200' :
-    role === 'creditor' ? 'text-emerald-200' :
-                          'text-zinc-400'
-
-  const nameCls =
-    role === 'debtor'   ? 'text-red-300' :
-    role === 'creditor' ? 'text-emerald-300' :
-                          'text-zinc-500'
-
+  const r = ROLE[role]
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div className="flex w-16 flex-none flex-col items-center gap-2">
       <AvatarCircle
         name={name}
         avatarUrl={avatarUrl}
         size={48}
-        bgClassName={`${bgClassName} transition-all duration-300`}
-        textClassName={`${textClassName} text-[18px] font-bold`}
-        className={`transition-all duration-300 ${circleCls}`}
+        bgClassName={`${r.bg} transition-colors duration-300`}
+        textClassName={`${r.text} text-title3 font-bold`}
+        className={`transition-all duration-300 ${r.ring}`}
       />
-      <span className={`text-[14px] font-semibold transition-colors duration-300 ${nameCls}`}>
+      <span className={`max-w-full truncate text-subhead font-semibold transition-colors duration-300 ${r.name}`}>
         {name}
       </span>
     </div>
   )
 }
 
-export default function BalanceCard() {
+export default function BalanceCard({ onSettle }: { onSettle: () => void }) {
   const { expenses, settlements, nameA, nameB, profileA, profileB } = useApp()
-  const { net } = computeBalance(expenses, settlements)
-  const owed = Math.abs(net)
-
-  const roleA: AvatarRole = net > 0 ? 'creditor' : net < 0 ? 'debtor' : 'neutral'
-  const roleB: AvatarRole = net > 0 ? 'debtor'   : net < 0 ? 'creditor' : 'neutral'
-  const arrowDir = net > 0 ? -1 : 1
-  const debtor   = net > 0 ? nameB : nameA
-  const creditor = net > 0 ? nameA : nameB
+  const debt = openDebt(computeBalance(expenses, settlements).net)
+  const nameOf = (p: Person) => (p === 'A' ? nameA : nameB)
+  const roleOf = (p: Person): AvatarRole => (!debt ? 'neutral' : debt.to === p ? 'creditor' : 'debtor')
+  const sentence = debt
+    ? `${nameOf(debt.from)} schuldet ${nameOf(debt.to)} ${formatMoney(debt.amount)}`
+    : 'Ausgeglichen'
 
   return (
-    <div className="overflow-hidden rounded-3xl bg-zinc-900 p-5 shadow-card-lg">
-      <p className="mb-5 text-[12px] font-medium uppercase tracking-[0.06em] text-zinc-500">
+    <section aria-label="Saldo" className="overflow-hidden rounded-3xl bg-zinc-900 p-5 shadow-soft dark:ring-1 dark:ring-white/10">
+      <h2 className="mb-5 text-caption font-medium uppercase tracking-[0.06em] text-zinc-400">
         Aktueller Saldo
-      </p>
+      </h2>
+      {/* Fuer VoiceOver genuegt der eine Satz. */}
+      <p className="sr-only">{sentence}</p>
 
-      <div className="flex items-center justify-between">
-        <RoleAvatar name={nameA} avatarUrl={profileA?.avatar_url} role={roleA} />
+      <div className="flex items-center justify-between" aria-hidden>
+        <RoleAvatar name={nameA} avatarUrl={profileA?.avatar_url} role={roleOf('A')} />
 
-        {net === 0 ? (
-          <div className="flex flex-1 flex-col items-center gap-1.5 px-3">
+        {!debt ? (
+          <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5 px-3">
             <div className="flex w-full items-center gap-1.5">
               <div className="h-px flex-1 bg-emerald-500/40" />
-              <span className="text-[18px] text-emerald-400">✓</span>
+              <span className="text-title3 text-emerald-400">✓</span>
               <div className="h-px flex-1 bg-emerald-500/40" />
             </div>
-            <span className="text-[13px] font-medium text-emerald-500">Ausgeglichen</span>
+            <span className="text-footnote font-medium text-emerald-400">Ausgeglichen</span>
           </div>
         ) : (
-          <div className="flex flex-1 flex-col items-center gap-2 px-3">
-            <span className="text-[22px] font-bold tracking-[-0.5px] text-white tabular-nums">
-              {formatMoney(owed)}
+          <div className="flex min-w-0 flex-1 flex-col items-center gap-2 px-3">
+            <span className="text-title2 font-bold tabular-nums tracking-tight text-white">
+              {formatMoney(debt.amount)}
             </span>
             <motion.div
+              data-arrow={debt.to}
               className="flex w-full items-center"
-              animate={{ scaleX: arrowDir }}
+              initial={false}
+              animate={{ scaleX: debt.to === 'A' ? -1 : 1 }}
               transition={{ type: 'spring', stiffness: 400, damping: 30 }}
               style={{ originX: '50%' }}
             >
@@ -89,14 +84,22 @@ export default function BalanceCard() {
                 <path d="M0 1L9 8L0 15Z" fill="currentColor" />
               </svg>
             </motion.div>
-            <span className="text-center text-[13px] font-medium leading-snug text-zinc-300">
-              {debtor}{' schuldet '}{creditor}{' ' + formatMoney(owed)}
-            </span>
+            <span className="text-center text-footnote font-medium text-zinc-300">{sentence}</span>
           </div>
         )}
 
-        <RoleAvatar name={nameB} avatarUrl={profileB?.avatar_url} role={roleB} />
+        <RoleAvatar name={nameB} avatarUrl={profileB?.avatar_url} role={roleOf('B')} />
       </div>
-    </div>
+
+      {debt && (
+        <button
+          type="button"
+          onClick={onSettle}
+          className="mt-5 min-h-[44px] w-full rounded-xl bg-white text-body font-semibold text-zinc-900 active:opacity-80"
+        >
+          Ausgleichen
+        </button>
+      )}
+    </section>
   )
 }

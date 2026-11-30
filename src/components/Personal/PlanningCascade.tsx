@@ -67,15 +67,15 @@ export default function PlanningCascade() {
       <div key={r.step.id}>
         <button
           onClick={() => open(fullStep(r.step.id))}
-          className={`${rowCls} transition-colors duration-100 active:bg-zinc-50`}
+          className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
         >
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline justify-between gap-3">
-              <span className="truncate text-[15px] font-medium text-zinc-900">{r.step.name}</span>
+              <span className="truncate text-body font-medium text-label">{r.step.name}</span>
               <span
                 className={
-                  'shrink-0 text-[15px] font-semibold tabular-nums ' +
-                  (r.allocated > 0 ? 'text-zinc-900' : 'text-zinc-300')
+                  'shrink-0 text-body font-semibold tabular-nums ' +
+                  (r.allocated > 0 ? 'text-label' : 'text-label2')
                 }
               >
                 {formatMoney(r.allocated)}
@@ -84,13 +84,13 @@ export default function PlanningCascade() {
 
             {r.needed !== null && r.needed > 0 && (
               <span className="mt-1.5 block">
-                <Bar ratio={share} className={r.short ? 'bg-amber-500' : 'bg-brand-600'} />
+                <Bar ratio={share} className={r.short ? 'bg-warning/100' : 'bg-tint'} />
               </span>
             )}
 
-            <span className="mt-1 block text-[12px] text-zinc-400">
+            <span className="mt-1 block text-caption text-label2">
               {r.short ? (
-                <span className="text-amber-600">
+                <span className="text-warning">
                   {formatMoney((r.needed ?? 0) - r.allocated)} fehlen —{' '}
                   {KIND_HINT[r.step.kind]}
                 </span>
@@ -104,12 +104,12 @@ export default function PlanningCascade() {
             {r.shares.length > 0 && (
               <span className="mt-1.5 block space-y-0.5">
                 {r.shares.map((sh) => (
-                  <span key={sh.id} className="flex justify-between gap-3 text-[12px]">
-                    <span className="truncate text-zinc-500">{sh.name}</span>
-                    <span className="shrink-0 tabular-nums text-zinc-500">
+                  <span key={sh.id} className="flex justify-between gap-3 text-caption">
+                    <span className="truncate text-label2">{sh.name}</span>
+                    <span className="shrink-0 tabular-nums text-label2">
                       {formatMoney(sh.allocated)}
                       {sh.remainingAfter > 0 && (
-                        <span className="text-zinc-300"> · noch {formatMoney(sh.remainingAfter)}</span>
+                        <span className="text-label2"> · noch {formatMoney(sh.remainingAfter)}</span>
                       )}
                     </span>
                   </span>
@@ -117,7 +117,7 @@ export default function PlanningCascade() {
               </span>
             )}
           </span>
-          <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-zinc-300" />
+          <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-label3" />
         </button>
       </div>
     )
@@ -131,19 +131,19 @@ export default function PlanningCascade() {
         <div className={`${card} p-4`}>
           <p
             className={
-              'text-[28px] font-semibold leading-none tracking-[-0.6px] tabular-nums ' +
-              (result.input > 0 ? 'text-zinc-900' : 'text-red-500')
+              'text-title1 font-semibold leading-none tracking-[-0.6px] tabular-nums ' +
+              (result.input > 0 ? 'text-label' : 'text-negative')
             }
           >
             {formatMoney(result.input)}
           </p>
-          <p className="mt-1.5 text-[12px] leading-snug text-zinc-400">
+          <p className="mt-1.5 text-caption leading-snug text-label2">
             Erwartete Einnahmen {formatMoney(forecast.expectedIncome)} − Fixkosten{' '}
             {formatMoney(forecast.fixedMonthly)} − variable Schätzung{' '}
             {formatMoney(forecast.variableEstimate)}
           </p>
           {forecast.leftover < 0 && (
-            <p className="mt-2 rounded-xl bg-red-50 px-3 py-2.5 text-[12px] leading-snug text-red-600">
+            <p className="mt-2 rounded-xl bg-negative/10 px-3 py-2.5 text-caption leading-snug text-negative">
               Rechnerisch bleibt nichts übrig — die Planung geht {formatMoney(-forecast.leftover)}{' '}
               ins Minus. Die Kaskade verteilt deshalb nichts, statt Beträge zu erfinden.
             </p>
@@ -159,7 +159,7 @@ export default function PlanningCascade() {
         />
         <div className={card}>
           {allocationSteps.length === 0 ? (
-            <p className="px-4 py-4 text-[14px] text-zinc-400">Noch keine Stufen</p>
+            <p className="px-4 py-4 text-subhead text-label2">Noch keine Stufen</p>
           ) : (
             result.steps.map((r, i) => (
               <div key={r.step.id}>
@@ -180,10 +180,10 @@ export default function PlanningCascade() {
                   {i > 0 && sep}
                   <button
                     onClick={() => open(s)}
-                    className={`${rowCls} transition-colors duration-100 active:bg-zinc-50`}
+                    className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
                   >
-                    <span className="truncate text-[14px] text-zinc-400">{s.name} · pausiert</span>
-                    <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-zinc-300" />
+                    <span className="truncate text-subhead text-label2">{s.name} · pausiert</span>
+                    <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-label3" />
                   </button>
                 </div>
               ))}
@@ -195,15 +195,15 @@ export default function PlanningCascade() {
       <section>
         <div className={`${card} p-4`}>
           <div className="flex items-baseline justify-between gap-3">
-            <span className="text-[14px] text-zinc-500">Nach allen Stufen übrig</span>
-            <span className="text-[17px] font-semibold tabular-nums text-zinc-900">
+            <span className="text-subhead text-label2">Nach allen Stufen übrig</span>
+            <span className="text-body font-semibold tabular-nums text-label">
               {formatMoney(result.leftover)}
             </span>
           </div>
           {result.shortfall > 0 && (
-            <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-zinc-100 pt-2">
-              <span className="text-[14px] text-amber-600">Insgesamt zu wenig</span>
-              <span className="text-[15px] font-semibold tabular-nums text-amber-600">
+            <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-sep pt-2">
+              <span className="text-subhead text-warning">Insgesamt zu wenig</span>
+              <span className="text-body font-semibold tabular-nums text-warning">
                 {formatMoney(result.shortfall)}
               </span>
             </div>

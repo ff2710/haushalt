@@ -81,36 +81,36 @@ export default function FixedCostSheet({ open, onClose, fixedCost }: Props) {
       category_id: categoryId,
       active,
     }
-    if (fixedCost) await updateFixedCost(fixedCost.id, payload)
-    else await addFixedCost(payload)
+    const ok = fixedCost ? await updateFixedCost(fixedCost.id, payload) : await addFixedCost(payload)
     setBusy(false)
-    onClose()
+    // Bei einem Fehler bleibt das Sheet mit allen Eingaben offen.
+    if (ok) onClose()
   }
 
   const remove = async () => {
     if (!fixedCost || busy) return
     setBusy(true)
-    await deleteFixedCost(fixedCost.id)
+    const ok = await deleteFixedCost(fixedCost.id)
     setBusy(false)
-    onClose()
+    if (ok) onClose()
   }
 
   const chip = (on: boolean) =>
-    'rounded-xl px-3 py-2 text-[13px] font-medium transition-colors duration-150 ' +
-    (on ? 'bg-brand-600 text-white' : 'bg-zinc-100 text-zinc-600')
+    'hit rounded-xl px-3 py-2 text-footnote font-medium transition-colors duration-150 ' +
+    (on ? 'bg-tint text-on-tint' : 'bg-fill/10 text-label2')
 
   const field =
-    'mt-1.5 w-full rounded-2xl bg-zinc-100 px-4 py-3 text-[15px] text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-400'
+    'mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint'
 
   return (
     <BottomSheet open={open} onClose={onClose}>
       <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-[17px] font-semibold tracking-[-0.3px] text-zinc-900">
+        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
           {fixedCost ? 'Fixkosten bearbeiten' : 'Neue Fixkosten'}
         </h2>
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Name</label>
-        <input
+        <label className="mt-4 block text-footnote font-medium text-label2">Name</label>
+        <input aria-label="Name"
           autoFocus={!fixedCost}
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -118,8 +118,8 @@ export default function FixedCostSheet({ open, onClose, fixedCost }: Props) {
           className={field}
         />
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Betrag</label>
-        <input
+        <label className="mt-4 block text-footnote font-medium text-label2">Betrag</label>
+        <input aria-label="Betrag"
           inputMode="decimal"
           value={amountRaw}
           onChange={(e) => setAmount(e.target.value)}
@@ -127,13 +127,13 @@ export default function FixedCostSheet({ open, onClose, fixedCost }: Props) {
           className={field}
         />
         {isBadEuroInput(amountRaw) && (
-          <p role="alert" className="mt-1.5 text-[12px] text-red-600">Bitte eindeutig eingeben, z. B. 1.234,50</p>
+          <p role="alert" className="mt-1.5 text-caption text-negative">Bitte eindeutig eingeben, z. B. 1.234,50</p>
         )}
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Rhythmus</label>
+        <label className="mt-4 block text-footnote font-medium text-label2">Rhythmus</label>
         <div className="mt-1.5 flex flex-wrap gap-2">
           {CADENCES.map((c) => (
-            <button key={c.id} type="button" onClick={() => setCadence(c.id)} className={chip(cadence === c.id)}>
+            <button key={c.id} type="button" onClick={() => setCadence(c.id)} aria-pressed={cadence === c.id} className={chip(cadence === c.id)}>
               {c.label}
             </button>
           ))}
@@ -141,49 +141,49 @@ export default function FixedCostSheet({ open, onClose, fixedCost }: Props) {
 
         {needsDue && (
           <>
-            <label className="mt-4 block text-[13px] font-medium text-zinc-500">
+            <label className="mt-4 block text-footnote font-medium text-label2">
               Fällig im Monat
             </label>
-            <input type="month" value={dueMonth} onChange={(e) => setDue(e.target.value)} className={field} />
+            <input aria-label="Fällig im Monat" type="month" value={dueMonth} onChange={(e) => setDue(e.target.value)} className={field} />
           </>
         )}
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">
-          Ab wann zurücklegen <span className="text-zinc-400">(optional)</span>
+        <label className="mt-4 block text-footnote font-medium text-label2">
+          Ab wann zurücklegen <span className="text-label2">(optional)</span>
         </label>
-        <input type="month" value={startMonth} onChange={(e) => setStart(e.target.value)} className={field} />
+        <input aria-label="Ab wann zurücklegen" type="month" value={startMonth} onChange={(e) => setStart(e.target.value)} className={field} />
 
         {needsDue && (
-          <label className="mt-4 flex items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3">
+          <label className="mt-4 flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
             <input
               type="checkbox"
               checked={amortize}
               onChange={(e) => setAmortize(e.target.checked)}
-              className="h-4 w-4 accent-brand-600"
+              className="h-4 w-4 accent-tint"
             />
-            <span className="text-[14px] text-zinc-700">
+            <span className="text-subhead text-label">
               Auf Monate verteilen
-              <span className="block text-[12px] text-zinc-400">
+              <span className="block text-caption text-label2">
                 Sonst schlägt der volle Betrag erst im Fälligkeitsmonat zu
               </span>
             </span>
           </label>
         )}
 
-        <label className="mt-2 flex items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3">
+        <label className="mt-2 flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
           <input
             type="checkbox"
             checked={active}
             onChange={(e) => setActive(e.target.checked)}
-            className="h-4 w-4 accent-brand-600"
+            className="h-4 w-4 accent-tint"
           />
-          <span className="text-[14px] text-zinc-700">Aktiv</span>
+          <span className="text-subhead text-label">Aktiv</span>
         </label>
 
         {categories.filter((c) => c.type === 'expense').length > 0 && (
           <>
-            <label className="mt-4 block text-[13px] font-medium text-zinc-500">
-              Kategorie <span className="text-zinc-400">(optional)</span>
+            <label className="mt-4 block text-footnote font-medium text-label2">
+              Kategorie <span className="text-label2">(optional)</span>
             </label>
             <div className="mt-1.5 flex flex-wrap gap-2">
               {categories
@@ -193,7 +193,7 @@ export default function FixedCostSheet({ open, onClose, fixedCost }: Props) {
                     key={c.id}
                     type="button"
                     onClick={() => setCat(categoryId === c.id ? null : c.id)}
-                    className={chip(categoryId === c.id)}
+                    aria-pressed={categoryId === c.id} className={chip(categoryId === c.id)}
                   >
                     {c.name}
                   </button>
@@ -203,9 +203,9 @@ export default function FixedCostSheet({ open, onClose, fixedCost }: Props) {
         )}
 
         {preview > 0 && (
-          <p className="mt-4 rounded-2xl bg-brand-50 px-4 py-3 text-[13px] leading-snug text-zinc-600">
+          <p className="mt-4 rounded-2xl bg-tint/10 px-4 py-3 text-footnote leading-snug text-label2">
             Zählt diesen Monat mit{' '}
-            <span className="font-semibold text-zinc-900">{formatMoney(preview)}</span> in die
+            <span className="font-semibold text-label">{formatMoney(preview)}</span> in die
             Prognose.
           </p>
         )}
@@ -213,7 +213,7 @@ export default function FixedCostSheet({ open, onClose, fixedCost }: Props) {
         <button
           type="submit"
           disabled={!valid || busy}
-          className="mt-5 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
+          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
         >
           {fixedCost ? 'Speichern' : 'Anlegen'}
         </button>
@@ -223,7 +223,7 @@ export default function FixedCostSheet({ open, onClose, fixedCost }: Props) {
             type="button"
             onClick={remove}
             disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-medium text-red-500 transition-colors duration-150 active:bg-red-50 disabled:opacity-40"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-body font-medium text-negative transition-colors duration-150 active:bg-fill/15 disabled:opacity-40"
           >
             <TrashIcon size={16} />
             Löschen

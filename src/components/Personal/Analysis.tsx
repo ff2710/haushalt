@@ -51,8 +51,8 @@ function useIsWide(): boolean {
   return wide
 }
 
-const card = 'rounded-3xl bg-white p-5 shadow-soft'
-const sLabel = 'text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-400'
+const card = 'rounded-3xl bg-surface p-5 shadow-soft'
+const sLabel = 'text-caption2 font-semibold uppercase tracking-[0.07em] text-label2'
 
 export default function Analysis() {
   const { categories, transactions, txError, loading: catsLoading } = usePersonal()
@@ -182,13 +182,14 @@ export default function Analysis() {
   const kindButton = (k: PeriodKind) => (
     <button
       key={k}
+      aria-pressed={kind === k}
       onClick={() => {
         setKind(k)
         setPeriod((p) => withKind(p, k))
       }}
       className={
-        'rounded-lg px-2.5 py-1 text-[12px] font-medium transition-colors duration-150 ' +
-        (kind === k ? 'bg-white text-zinc-900 shadow-soft' : 'text-zinc-500')
+        'hit rounded-lg px-2.5 py-1 text-caption font-medium transition-colors duration-150 ' +
+        (kind === k ? 'bg-surface text-label shadow-soft' : 'text-label2')
       }
     >
       {KIND_LABEL[k]}
@@ -196,14 +197,16 @@ export default function Analysis() {
   )
 
   const modeToggle = (
-    <div className="flex gap-0.5 rounded-lg bg-black/[0.05] p-0.5" data-no-swipe>
+    <div className="flex gap-0.5 rounded-lg bg-fill/15 p-0.5" data-no-swipe>
       {(['eur', 'pct'] as const).map((m) => (
         <button
           key={m}
           onClick={() => setMode(m)}
+          aria-pressed={mode === m}
+          aria-label={m === 'eur' ? 'In Euro' : 'In Prozent'}
           className={
-            'rounded-md px-2 py-0.5 text-[12px] font-medium transition-colors duration-150 ' +
-            (mode === m ? 'bg-white text-zinc-900 shadow-soft' : 'text-zinc-500')
+            'hit rounded-md px-2 py-0.5 text-caption font-medium transition-colors duration-150 ' +
+            (mode === m ? 'bg-surface text-label shadow-soft' : 'text-label2')
           }
         >
           {m === 'eur' ? '€' : '%'}
@@ -220,30 +223,30 @@ export default function Analysis() {
           <button
             onClick={() => setPeriod((p) => shiftPeriod(p, -1))}
             aria-label="Vorheriger Zeitraum"
-            className="flex h-8 w-8 shrink-0 rotate-180 items-center justify-center rounded-full text-zinc-500 active:bg-black/[0.06]"
+            className="hit flex h-8 w-8 shrink-0 rotate-180 items-center justify-center rounded-full text-label2 active:bg-fill/15"
           >
             <ChevronRightIcon size={17} />
           </button>
-          <span className="min-w-0 flex-1 truncate text-center text-[16px] font-semibold tracking-[-0.3px] text-zinc-900">
+          <span className="min-w-0 flex-1 truncate text-center text-body font-semibold tracking-[-0.3px] text-label">
             {period.label}
           </span>
           <button
             onClick={() => setPeriod((p) => shiftPeriod(p, 1))}
             aria-label="Nächster Zeitraum"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-500 active:bg-black/[0.06]"
+            className="hit flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-label2 active:bg-fill/15"
           >
             <ChevronRightIcon size={17} />
           </button>
         </div>
 
         <div className="mt-2.5 flex items-center justify-between gap-2" data-no-swipe>
-          <div className="flex gap-0.5 rounded-xl bg-black/[0.05] p-0.5">
+          <div className="flex gap-0.5 rounded-xl bg-fill/15 p-0.5">
             {(['month', 'quarter', 'year'] as PeriodKind[]).map(kindButton)}
           </div>
           {!isCurrent(period, todayISO()) && (
             <button
               onClick={() => setPeriod(periodOf(kind, todayISO()))}
-              className="rounded-xl bg-zinc-100 px-3 py-1.5 text-[12px] font-medium text-zinc-600 active:bg-zinc-200"
+              className="rounded-xl bg-fill/10 px-3 py-1.5 text-caption font-medium text-label2 active:bg-fill/15"
             >
               Heute
             </button>
@@ -259,22 +262,23 @@ export default function Analysis() {
                 key={h.period.start}
                 onClick={() => setPeriod(h.period)}
                 className="group flex min-w-0 flex-1 flex-col items-center gap-1"
-                aria-label={h.period.label}
+                aria-label={`${h.period.label}: Einnahmen ${formatMoney(h.income)}, Ausgaben ${formatMoney(h.expense)}`}
+                aria-pressed={active}
               >
                 <span className="flex h-14 w-full items-end justify-center gap-[2px]">
                   <span
-                    className="w-1/3 rounded-t-[2px] bg-emerald-500"
+                    className="w-1/3 rounded-t-[2px] bg-positive/100"
                     style={{ height: `${Math.max(2, (h.income / historyMax) * 56)}px` }}
                   />
                   <span
-                    className="w-1/3 rounded-t-[2px] bg-red-400"
+                    className="w-1/3 rounded-t-[2px] bg-negative"
                     style={{ height: `${Math.max(2, (h.expense / historyMax) * 56)}px` }}
                   />
                 </span>
                 <span
                   className={
-                    'truncate text-[9px] leading-none ' +
-                    (active ? 'font-semibold text-zinc-700' : 'text-zinc-400')
+                    'truncate text-caption2 leading-none ' +
+                    (active ? 'font-semibold text-label' : 'text-label2')
                   }
                 >
                   {shortLabel(h.period)}
@@ -284,7 +288,7 @@ export default function Analysis() {
           })}
         </div>
 
-        <div className="mt-4 border-t border-black/[0.06] pt-3">
+        <div className="mt-4 border-t border-sep pt-3">
           <MoneySummary flow={flow} />
         </div>
       </section>
@@ -295,9 +299,9 @@ export default function Analysis() {
           {drillNode ? (
             <button
               onClick={() => setDrill(null)}
-              className="flex min-w-0 items-center gap-1 text-[15px] font-semibold tracking-[-0.3px] text-zinc-900"
+              className="flex min-w-0 items-center gap-1 text-body font-semibold tracking-[-0.3px] text-label"
             >
-              <ChevronRightIcon size={15} strokeWidth={2.5} className="rotate-180 text-zinc-400" />
+              <ChevronRightIcon size={15} strokeWidth={2.5} className="rotate-180 text-label2" />
               <span className="truncate">{drillNode.name}</span>
             </button>
           ) : (
@@ -307,12 +311,12 @@ export default function Analysis() {
         </div>
 
         {txError ? (
-          <p className="mt-3 text-[13px] leading-snug text-red-600">
+          <p className="mt-3 text-footnote leading-snug text-negative">
             Die Umsätze konnten nicht vollständig geladen werden.
           </p>
         ) : flow.nodes.length === 0 ? (
-          <p className="mt-3 text-[13px] leading-snug text-zinc-500">
-            Für {period.label} sind keine Umsätze erfasst. Trag welche unter „Umsätze" ein oder
+          <p className="mt-3 text-footnote leading-snug text-label2">
+            Für {period.label} sind keine Umsätze erfasst. Trag welche unter „Mehr → Umsätze" ein oder
             importiere eine CSV — dann zeigt sich hier, wohin das Geld geflossen ist.
           </p>
         ) : (
@@ -326,7 +330,7 @@ export default function Analysis() {
               />
             </div>
             {!isWide && !drill && flow.nodes.some((n) => n.depth === 3) && (
-              <p className="mt-1 text-center text-[11px] text-zinc-400">
+              <p className="mt-1 text-center text-caption2 text-label2">
                 Kategorie antippen zeigt ihre Unterkategorien
               </p>
             )}
@@ -340,7 +344,7 @@ export default function Analysis() {
           <p className={sLabel}>Kategorien</p>
           {modeToggle}
         </div>
-        <div className="mt-2 flex gap-0.5 rounded-xl bg-black/[0.05] p-0.5" data-no-swipe>
+        <div className="mt-2 flex gap-0.5 rounded-xl bg-fill/15 p-0.5" data-no-swipe>
           {([
             ['expense', 'Ausgaben'],
             ['income', 'Einnahmen'],
@@ -349,9 +353,10 @@ export default function Analysis() {
             <button
               key={id}
               onClick={() => setSide(id)}
+              aria-pressed={side === id}
               className={
-                'flex-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors duration-150 ' +
-                (side === id ? 'bg-white text-zinc-900 shadow-soft' : 'text-zinc-500')
+                'hit flex-1 rounded-lg px-2 py-1 text-caption font-medium transition-colors duration-150 ' +
+                (side === id ? 'bg-surface text-label shadow-soft' : 'text-label2')
               }
             >
               {label}
@@ -377,7 +382,7 @@ export default function Analysis() {
       </section>
 
       {flow.uncategorizedExpense > 0 && (
-        <p className="px-1 text-[12px] leading-snug text-zinc-400">
+        <p className="px-1 text-caption leading-snug text-label2">
           {formatMoney(flow.uncategorizedExpense)} an Ausgaben haben noch keine Kategorie und
           stehen als „Ohne Kategorie" im Fluss.
         </p>

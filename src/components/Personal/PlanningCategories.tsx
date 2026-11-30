@@ -14,7 +14,7 @@ import type { PfCategory, PfCategoryType } from '../../types'
 // Die Struktur, auf der Budgets, Analyse und die 50/30/20-Toepfe aufsetzen.
 
 export default function PlanningCategories() {
-  const { categories, monthTransactions } = usePersonal()
+  const { categories, monthTransactions, txError } = usePersonal()
 
   const [budgetOpen, setBudgetOpen] = useState(false)
   const [budgetCat, setBudgetCat] = useState<PfCategory | null>(null)
@@ -72,12 +72,12 @@ export default function PlanningCategories() {
                       <div className="flex items-center">
                         <button
                           onClick={() => openCategory(c, t, c.parent_id)}
-                          className={`${rowCls} min-w-0 flex-1 transition-colors duration-100 active:bg-zinc-50`}
+                          className={`${rowCls} min-w-0 flex-1 transition-colors duration-100 active:bg-fill/15`}
                           style={depth === 1 ? { paddingLeft: 34 } : undefined}
                         >
                           <span className="flex min-w-0 items-center gap-2.5">
                             <span
-                              className="h-3 w-3 shrink-0 rounded-full ring-1 ring-black/10"
+                              className="h-3 w-3 shrink-0 rounded-full ring-1 ring-sep"
                               style={{ backgroundColor: colors.get(c.id) ?? c.color }}
                             />
                             <span className="min-w-0">
@@ -85,21 +85,21 @@ export default function PlanningCategories() {
                                 className={
                                   'block truncate ' +
                                   (depth === 1
-                                    ? 'text-[14px] text-zinc-600'
-                                    : 'text-[15px] font-medium text-zinc-900')
+                                    ? 'text-subhead text-label2'
+                                    : 'text-body font-medium text-label')
                                 }
                               >
                                 {c.name}
                               </span>
                               {depth === 0 && children.length > 0 && (
-                                <span className="mt-0.5 block text-[12px] text-zinc-400">
+                                <span className="mt-0.5 block text-caption text-label2">
                                   {children.length}{' '}
                                   {children.length === 1 ? 'Unterkategorie' : 'Unterkategorien'}
                                 </span>
                               )}
                             </span>
                           </span>
-                          <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-zinc-300" />
+                          <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-label3" />
                         </button>
                         {/* Nur an Hauptkategorien: eine Ebene tiefer geht nicht. */}
                         {depth === 0 && (
@@ -123,7 +123,9 @@ export default function PlanningCategories() {
       <section>
         <SectionHead title={'Budgets je Kategorie'} />
         <div className={card}>
-          {budgetRows.length === 0
+          {txError
+            ? <EmptyRow>Die Umsätze konnten nicht vollständig geladen werden.</EmptyRow>
+            : budgetRows.length === 0
             ? <EmptyRow>Keine Ausgaben-Kategorien vorhanden</EmptyRow>
             : budgetRows.map(({ category: c, depth }, i) => {
                 const budget = c.monthly_budget == null ? null : Number(c.monthly_budget)
@@ -139,7 +141,7 @@ export default function PlanningCategories() {
                         setBudgetCat(c)
                         setBudgetOpen(true)
                       }}
-                      className={`${rowCls} transition-colors duration-100 active:bg-zinc-50`}
+                      className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
                       style={depth === 1 ? { paddingLeft: 34 } : undefined}
                     >
                       <span className="min-w-0 flex-1">
@@ -147,31 +149,31 @@ export default function PlanningCategories() {
                           className={
                             'block truncate ' +
                             (depth === 1
-                              ? 'text-[14px] text-zinc-600'
-                              : 'text-[15px] font-medium text-zinc-900')
+                              ? 'text-subhead text-label2'
+                              : 'text-body font-medium text-label')
                           }
                         >
                           {c.name}
                         </span>
                         {level === 'none' ? (
-                          <span className="mt-0.5 block text-[12px] text-zinc-400">
+                          <span className="mt-0.5 block text-caption text-label2">
                             Kein Budget gesetzt
                           </span>
                         ) : (
                           <>
-                            <span className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-zinc-100">
+                            <span className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-fill/10">
                               <span
                                 className={
                                   'block h-full rounded-full ' +
-                                  (over ? 'bg-red-500' : warn ? 'bg-amber-500' : 'bg-brand-600')
+                                  (over ? 'bg-negative/100' : warn ? 'bg-warning/100' : 'bg-tint')
                                 }
                                 style={{ width: `${Math.min(100, ratio * 100)}%` }}
                               />
                             </span>
                             <span
                               className={
-                                'mt-1 block text-[12px] ' +
-                                (over ? 'text-red-500' : warn ? 'text-amber-600' : 'text-zinc-400')
+                                'mt-1 block text-caption ' +
+                                (over ? 'text-negative' : warn ? 'text-warning' : 'text-label2')
                               }
                             >
                               {formatMoney(spent)} von {formatMoney(budget as number)}
@@ -184,7 +186,7 @@ export default function PlanningCategories() {
                           </>
                         )}
                       </span>
-                      <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-zinc-300" />
+                      <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-label3" />
                     </button>
                   </div>
                 )

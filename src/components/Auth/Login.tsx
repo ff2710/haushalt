@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '../../context/AuthContext'
+import { HouseIcon } from '../ui/Icon'
 
 type Mode = 'login' | 'signup' | 'reset'
 
@@ -54,28 +55,28 @@ export default function Login() {
   }
 
   const inputCls =
-    'w-full rounded-xl bg-zinc-50 ring-1 ring-black/[0.10] px-4 py-3 text-[15px] ' +
-    'text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 ' +
-    'focus:ring-brand-500 transition-[box-shadow] duration-150'
+    'w-full rounded-xl bg-fill/10 px-4 py-3 text-body ' +
+    'text-label placeholder:text-label2/70 focus:outline-none focus:ring-2 ' +
+    'focus:ring-tint transition-[box-shadow] duration-150'
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F5F5F2] px-4">
+    <div className="flex min-h-[100dvh] items-center justify-center bg-bg px-4">
       <motion.div
         initial={{ opacity: 0, y: 20, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.35, ease: [0.25, 0.1, 0.25, 1] }}
         className="w-full max-w-sm"
       >
-        <div className="rounded-3xl bg-white p-8 shadow-card-lg ring-1 ring-black/[0.05]">
+        <div className="rounded-3xl bg-surface p-8 shadow-float ring-1 ring-sep">
           {/* Logo & Titel */}
           <div className="mb-8 text-center">
-            <div className="mx-auto mb-4 flex h-[56px] w-[56px] items-center justify-center rounded-[18px] bg-brand-600 text-[26px] shadow-soft">
-              🏠
+            <div className="mx-auto mb-4 flex h-[56px] w-[56px] items-center justify-center rounded-[18px] bg-tint text-on-tint">
+              <HouseIcon size={28} />
             </div>
-            <h1 className="text-[22px] font-bold tracking-[-0.5px] text-zinc-900">
+            <h1 className="text-title2 font-bold tracking-[-0.5px] text-label">
               Haushalt
             </h1>
-            <p className="mt-1.5 text-[14px] text-zinc-500">
+            <p className="mt-1.5 text-subhead text-label2">
               {mode === 'login'
                 ? 'Anmelden, um fortzufahren'
                 : mode === 'signup'
@@ -86,10 +87,10 @@ export default function Login() {
 
           <form onSubmit={submit} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="block text-[13px] font-medium text-zinc-600">
+              <label className="block text-footnote font-medium text-label2">
                 E-Mail
               </label>
-              <input
+              <input aria-label="E-Mail"
                 type="email"
                 required
                 autoComplete="email"
@@ -103,14 +104,14 @@ export default function Login() {
             {mode !== 'reset' && (
               <div className="space-y-1.5">
                 <div className="flex items-baseline justify-between">
-                  <label className="block text-[13px] font-medium text-zinc-600">
+                  <label className="block text-footnote font-medium text-label2">
                     Passwort
                   </label>
                   {mode === 'login' && (
                     <button
                       type="button"
                       onClick={() => switchMode('reset')}
-                      className="text-[12px] font-medium text-brand-600 transition-opacity duration-150 hover:opacity-75"
+                      className="text-caption font-medium text-tint transition-opacity duration-150"
                     >
                       Passwort vergessen?
                     </button>
@@ -137,7 +138,7 @@ export default function Login() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.15 }}
-                  className="rounded-xl bg-red-50 px-4 py-2.5 text-[13px] leading-snug text-red-700"
+                  className="rounded-xl bg-negative/10 px-4 py-2.5 text-footnote leading-snug text-negative"
                 >
                   {error}
                 </motion.p>
@@ -149,7 +150,7 @@ export default function Login() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.15 }}
-                  className="rounded-xl bg-emerald-50 px-4 py-2.5 text-[13px] leading-snug text-emerald-700"
+                  className="rounded-xl bg-positive/10 px-4 py-2.5 text-footnote leading-snug text-positive"
                 >
                   {info}
                 </motion.p>
@@ -159,7 +160,7 @@ export default function Login() {
             <button
               type="submit"
               disabled={busy}
-              className="mt-1 w-full rounded-xl bg-brand-600 py-3 text-[15px] font-semibold text-white transition-all duration-150 hover:bg-brand-700 active:scale-[0.97] disabled:opacity-55"
+              className="mt-1 w-full rounded-xl bg-tint py-3 text-body font-semibold text-on-tint transition-all duration-150 active:scale-[0.97] disabled:opacity-55"
             >
               {busy
                 ? 'Bitte warten…'
@@ -171,12 +172,12 @@ export default function Login() {
             </button>
           </form>
 
-          <div className="mt-6 text-center text-[13px] text-zinc-500">
+          <div className="mt-6 text-center text-footnote text-label2">
             {mode === 'reset' ? (
               <button
                 type="button"
                 onClick={() => switchMode('login')}
-                className="font-semibold text-brand-600 transition-opacity duration-150 hover:opacity-75"
+                className="font-semibold text-tint transition-opacity duration-150"
               >
                 Zurück zur Anmeldung
               </button>
@@ -186,7 +187,7 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')}
-                  className="font-semibold text-brand-600 transition-opacity duration-150 hover:opacity-75"
+                  className="font-semibold text-tint transition-opacity duration-150"
                 >
                   {mode === 'login' ? 'Registrieren' : 'Anmelden'}
                 </button>

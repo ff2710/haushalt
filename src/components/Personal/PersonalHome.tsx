@@ -16,7 +16,7 @@ import MoneySummary from './MoneySummary'
 export default function PersonalHome() {
   const {
     loading, accounts, transactions, monthTransactions,
-    fixedCosts, incomes, estimates, categories,
+    fixedCosts, incomes, estimates, categories, txError,
   } = usePersonal()
 
   const month = todayISO().slice(0, 7)
@@ -78,44 +78,44 @@ export default function PersonalHome() {
   const monthLabel = new Date().toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })
   const hasPlan = fixedCosts.length > 0 || incomes.length > 0 || estimates.length > 0
 
-  const line = (label: string, value: string, cls = 'text-zinc-900') => (
+  const line = (label: string, value: string, cls = 'text-label') => (
     <div className="flex items-center justify-between py-1.5">
-      <span className="text-[14px] text-zinc-500">{label}</span>
-      <span className={`text-[15px] font-medium tabular-nums ${cls}`}>{value}</span>
+      <span className="text-subhead text-label2">{label}</span>
+      <span className={`text-body font-medium tabular-nums ${cls}`}>{value}</span>
     </div>
   )
 
   return (
     <div className="mx-auto max-w-2xl space-y-3">
       {/* ── Prognose ──────────────────────────────────────────────────────── */}
-      <section className="rounded-3xl bg-white p-6 shadow-soft">
-        <p className="text-[12px] font-medium uppercase tracking-wide text-zinc-400">
+      <section className="rounded-3xl bg-surface p-6 shadow-soft">
+        <p className="text-caption font-medium uppercase tracking-wide text-label2">
           Prognose {monthLabel}
         </p>
 
         {hasPlan ? (
           <>
-            <p className="mt-1 text-[12px] text-zinc-400">Bleibt am Monatsende übrig</p>
+            <p className="mt-1 text-caption text-label2">Bleibt am Monatsende übrig</p>
             <p
               className={
-                'mt-1 text-[32px] font-semibold leading-none tracking-[-0.8px] tabular-nums ' +
-                (forecast.leftover >= 0 ? 'text-emerald-600' : 'text-red-500')
+                'mt-1 text-large font-semibold leading-none tracking-[-0.8px] tabular-nums ' +
+                (forecast.leftover >= 0 ? 'text-positive' : 'text-negative')
               }
             >
               {forecast.leftover >= 0 ? '+' : '−'}
               {formatMoney(Math.abs(forecast.leftover))}
             </p>
 
-            <div className="mt-4 border-t border-black/[0.06] pt-2">
-              {line('Erwartete Einnahmen', formatMoney(forecast.expectedIncome), 'text-emerald-600')}
+            <div className="mt-4 border-t border-sep pt-2">
+              {line('Erwartete Einnahmen', formatMoney(forecast.expectedIncome), 'text-positive')}
               {line('Fixkosten', '− ' + formatMoney(forecast.fixedMonthly))}
               {line('Variable Schätzung', '− ' + formatMoney(forecast.variableEstimate))}
             </div>
 
             {forecast.variableSuggestion !== null && (
-              <p className="mt-3 rounded-2xl bg-zinc-50 px-4 py-3 text-[12px] leading-snug text-zinc-500">
+              <p className="mt-3 rounded-2xl bg-fill/10 px-4 py-3 text-caption leading-snug text-label2">
                 Deine tatsächlichen Ausgaben lagen zuletzt im Schnitt bei{' '}
-                <span className="font-semibold text-zinc-700">
+                <span className="font-semibold text-label">
                   {formatMoney(forecast.variableSuggestion)}
                 </span>{' '}
                 pro Monat.
@@ -123,8 +123,8 @@ export default function PersonalHome() {
             )}
           </>
         ) : (
-          <p className="mt-2 text-[13px] leading-snug text-zinc-500">
-            Noch keine Planung hinterlegt. Trage unter „Planung" deine Einnahmen und Fixkosten
+          <p className="mt-2 text-footnote leading-snug text-label2">
+            Noch keine Planung hinterlegt. Trage unter „Mehr → Planung" deine Einnahmen und Fixkosten
             ein — dann rechnet dir die Prognose aus, was am Monatsende übrig bleibt.
           </p>
         )}
@@ -132,8 +132,8 @@ export default function PersonalHome() {
 
       {/* ── Budget-Warnungen ──────────────────────────────────────────────── */}
       {budgetAlerts.length > 0 && (
-        <section className="rounded-3xl bg-white p-5 shadow-soft">
-          <p className="text-[12px] font-medium uppercase tracking-wide text-zinc-400">
+        <section className="rounded-3xl bg-surface p-5 shadow-soft">
+          <p className="text-caption font-medium uppercase tracking-wide text-label2">
             Budgets im Blick
           </p>
           <ul className="mt-2 space-y-2">
@@ -142,19 +142,19 @@ export default function PersonalHome() {
               return (
                 <li key={b.id}>
                   <div className="flex items-baseline justify-between">
-                    <span className="truncate text-[14px] font-medium text-zinc-900">{b.name}</span>
+                    <span className="truncate text-subhead font-medium text-label">{b.name}</span>
                     <span
                       className={
-                        'shrink-0 text-[13px] tabular-nums ' +
-                        (over ? 'text-red-500' : 'text-amber-600')
+                        'shrink-0 text-footnote tabular-nums ' +
+                        (over ? 'text-negative' : 'text-warning')
                       }
                     >
                       {formatMoney(b.used)} / {formatMoney(b.budget)}
                     </span>
                   </div>
-                  <span className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-zinc-100">
+                  <span className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-fill/10">
                     <span
-                      className={'block h-full rounded-full ' + (over ? 'bg-red-500' : 'bg-amber-500')}
+                      className={'block h-full rounded-full ' + (over ? 'bg-negative/100' : 'bg-warning/100')}
                       style={{ width: `${Math.min(100, b.ratio * 100)}%` }}
                     />
                   </span>
@@ -166,32 +166,38 @@ export default function PersonalHome() {
       )}
 
       {/* ── Ist-Stand ─────────────────────────────────────────────────────── */}
-      <section className="rounded-3xl bg-white p-6 shadow-soft">
-        <p className="text-[12px] font-medium uppercase tracking-wide text-zinc-400">
+      <section className="rounded-3xl bg-surface p-6 shadow-soft">
+        <p className="text-caption font-medium uppercase tracking-wide text-label2">
           Tatsächlich diesen Monat
         </p>
 
         <div className="mt-3">
-          <MoneySummary flow={actual} hint />
+          {txError ? (
+            <p role="alert" className="text-footnote text-negative">
+              Die Umsätze konnten nicht vollständig geladen werden.
+            </p>
+          ) : (
+            <MoneySummary flow={actual} hint />
+          )}
         </div>
       </section>
 
       <section className="grid grid-cols-2 gap-3">
-        <div className="rounded-3xl bg-white p-5 shadow-soft">
+        <div className="rounded-3xl bg-surface p-5 shadow-soft">
           <div className="flex items-center gap-2">
-            <MoneyFlyIcon size={16} className="text-zinc-400" />
-            <div className="text-[13px] text-zinc-500">
+            <MoneyFlyIcon size={16} className="text-label2" />
+            <div className="text-footnote text-label2">
               {accounts.length === 1 ? 'Konto' : 'Konten'}
             </div>
           </div>
-          <div className="mt-1 text-[24px] font-semibold leading-none tracking-[-0.5px] text-zinc-900">
+          <div className="mt-1 text-title1 font-semibold leading-none tracking-[-0.5px] text-label">
             {accounts.length}
           </div>
         </div>
-        <div className="rounded-3xl bg-white p-5 shadow-soft">
-          <div className="text-[13px] text-zinc-500">Umsätze</div>
-          <div className="mt-1 text-[24px] font-semibold leading-none tracking-[-0.5px] text-zinc-900">
-            {transactions.length}
+        <div className="rounded-3xl bg-surface p-5 shadow-soft">
+          <div className="text-footnote text-label2">Umsätze</div>
+          <div className="mt-1 text-title1 font-semibold leading-none tracking-[-0.5px] text-label">
+            {txError ? '–' : transactions.length}
           </div>
         </div>
       </section>

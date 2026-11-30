@@ -50,13 +50,13 @@ export default function PlanningBudget() {
                         setIncomeEdit(inc)
                         setIncomeOpen(true)
                       }}
-                      className={`${rowCls} transition-colors duration-100 active:bg-zinc-50`}
+                      className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
                     >
                       <span className="min-w-0">
-                        <span className="block truncate text-[15px] font-medium text-zinc-900">
+                        <span className="block truncate text-body font-medium text-label">
                           {inc.name || 'Ohne Namen'}
                         </span>
-                        <span className="mt-0.5 block text-[12px] text-zinc-400">
+                        <span className="mt-0.5 block text-caption text-label2">
                           ab {inc.start_month}
                           {inc.end_month ? ` bis ${inc.end_month}` : ''}
                           {!active && ' · zählt diesen Monat nicht'}
@@ -65,13 +65,13 @@ export default function PlanningBudget() {
                       <span className="flex shrink-0 items-center gap-1.5">
                         <span
                           className={
-                            'text-[15px] font-semibold tabular-nums ' +
-                            (active ? 'text-emerald-600' : 'text-zinc-300')
+                            'text-body font-semibold tabular-nums ' +
+                            (active ? 'text-positive' : 'text-label2')
                           }
                         >
                           {formatMoney(Number(inc.amount))}
                         </span>
-                        <ChevronRightIcon size={14} strokeWidth={2.5} className="text-zinc-300" />
+                        <ChevronRightIcon size={14} strokeWidth={2.5} className="text-label3" />
                       </span>
                     </button>
                   </div>
@@ -102,13 +102,13 @@ export default function PlanningBudget() {
                         setFixedEdit(fc)
                         setFixedOpen(true)
                       }}
-                      className={`${rowCls} transition-colors duration-100 active:bg-zinc-50`}
+                      className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
                     >
                       <span className="min-w-0">
-                        <span className="block truncate text-[15px] font-medium text-zinc-900">
+                        <span className="block truncate text-body font-medium text-label">
                           {fc.name}
                         </span>
-                        <span className="mt-0.5 block text-[12px] text-zinc-400">
+                        <span className="mt-0.5 block text-caption text-label2">
                           {cadenceLabel(fc.cadence)}
                           {fc.cadence !== 'monthly' && fc.due_month ? ` · fällig ${fc.due_month}` : ''}
                           {!fc.active && ' · inaktiv'}
@@ -116,18 +116,18 @@ export default function PlanningBudget() {
                       </span>
                       <span className="flex shrink-0 items-center gap-1.5">
                         <span className="text-right">
-                          <span className="block text-[15px] font-semibold tabular-nums text-zinc-900">
+                          <span className="block text-body font-semibold tabular-nums text-label">
                             {formatMoney(Number(fc.amount))}
                           </span>
                           {/* Bei nicht-monatlichen Posten zeigt der Monatsbeitrag,
                               was tatsächlich in die Prognose einfließt. */}
                           {fc.cadence !== 'monthly' && monthly > 0 && (
-                            <span className="block text-[11px] text-zinc-400">
+                            <span className="block text-caption2 text-label2">
                               {formatMoney(monthly)} / Monat
                             </span>
                           )}
                         </span>
-                        <ChevronRightIcon size={14} strokeWidth={2.5} className="text-zinc-300" />
+                        <ChevronRightIcon size={14} strokeWidth={2.5} className="text-label3" />
                       </span>
                     </button>
                   </div>
@@ -156,14 +156,14 @@ export default function PlanningBudget() {
                       setEstEdit(est)
                       setEstOpen(true)
                     }}
-                    className={`${rowCls} transition-colors duration-100 active:bg-zinc-50`}
+                    className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
                   >
-                    <span className="truncate text-[15px] font-medium text-zinc-900">{est.name}</span>
+                    <span className="truncate text-body font-medium text-label">{est.name}</span>
                     <span className="flex shrink-0 items-center gap-1.5">
-                      <span className="text-[15px] font-semibold tabular-nums text-zinc-900">
+                      <span className="text-body font-semibold tabular-nums text-label">
                         {formatMoney(Number(est.amount))}
                       </span>
-                      <ChevronRightIcon size={14} strokeWidth={2.5} className="text-zinc-300" />
+                      <ChevronRightIcon size={14} strokeWidth={2.5} className="text-label3" />
                     </span>
                   </button>
                 </div>

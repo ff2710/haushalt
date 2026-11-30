@@ -59,35 +59,35 @@ export default function PotSheet({ open, onClose, pot }: Props) {
       account_id: accountId,
       active,
     }
-    if (pot) await updatePot(pot.id, payload)
-    else await addPot(payload)
+    const ok = pot ? await updatePot(pot.id, payload) : await addPot(payload)
     setBusy(false)
-    onClose()
+    // Bei einem Fehler bleibt das Sheet mit allen Eingaben offen.
+    if (ok) onClose()
   }
 
   const remove = async () => {
     if (!pot || busy) return
     setBusy(true)
-    await deletePot(pot.id)
+    const ok = await deletePot(pot.id)
     setBusy(false)
-    onClose()
+    if (ok) onClose()
   }
 
   const field =
-    'mt-1.5 w-full rounded-2xl bg-zinc-100 px-4 py-3 text-[15px] text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-400'
+    'mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint'
   const chip = (on: boolean) =>
-    'rounded-xl px-3 py-2 text-[13px] font-medium transition-colors duration-150 ' +
-    (on ? 'bg-brand-600 text-white' : 'bg-zinc-100 text-zinc-600')
+    'hit rounded-xl px-3 py-2 text-footnote font-medium transition-colors duration-150 ' +
+    (on ? 'bg-tint text-on-tint' : 'bg-fill/10 text-label2')
 
   return (
     <BottomSheet open={open} onClose={onClose}>
       <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-[17px] font-semibold tracking-[-0.3px] text-zinc-900">
+        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
           {pot ? 'Topf bearbeiten' : 'Neuer Topf'}
         </h2>
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Name</label>
-        <input
+        <label className="mt-4 block text-footnote font-medium text-label2">Name</label>
+        <input aria-label="Name"
           autoFocus={!pot}
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -95,10 +95,10 @@ export default function PotSheet({ open, onClose, pot }: Props) {
           className={field}
         />
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">
+        <label className="mt-4 block text-footnote font-medium text-label2">
           Wie viel liegt drin?
         </label>
-        <input
+        <input aria-label="Wie viel liegt drin?"
           inputMode="decimal"
           value={currentRaw}
           onChange={(e) => setCurrent(e.target.value)}
@@ -106,13 +106,13 @@ export default function PotSheet({ open, onClose, pot }: Props) {
           className={field}
         />
         {currentInvalid && (
-          <p role="alert" className="mt-1.5 text-[12px] text-red-600">Bitte eindeutig eingeben, z. B. 1.234,50</p>
+          <p role="alert" className="mt-1.5 text-caption text-negative">Bitte eindeutig eingeben, z. B. 1.234,50</p>
         )}
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">
-          Ziel <span className="text-zinc-400">(leer = ohne Ziel)</span>
+        <label className="mt-4 block text-footnote font-medium text-label2">
+          Ziel <span className="text-label2">(leer = ohne Ziel)</span>
         </label>
-        <input
+        <input aria-label="Ziel"
           inputMode="decimal"
           value={targetRaw}
           onChange={(e) => setTarget(e.target.value)}
@@ -120,15 +120,15 @@ export default function PotSheet({ open, onClose, pot }: Props) {
           className={field}
         />
         {targetInvalid && (
-          <p className="mt-1.5 text-[12px] text-red-500">
+          <p className="mt-1.5 text-caption text-negative">
             Ein Ziel über 0 eintragen — oder das Feld leer lassen.
           </p>
         )}
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">
-          Höchstens je Monat <span className="text-zinc-400">(optional)</span>
+        <label className="mt-4 block text-footnote font-medium text-label2">
+          Höchstens je Monat <span className="text-label2">(optional)</span>
         </label>
-        <input
+        <input aria-label="Höchstens je Monat"
           inputMode="decimal"
           value={capRaw}
           onChange={(e) => setCap(e.target.value)}
@@ -136,18 +136,18 @@ export default function PotSheet({ open, onClose, pot }: Props) {
           className={field}
         />
         {capInvalid && (
-          <p className="mt-1.5 text-[12px] text-red-500">
+          <p className="mt-1.5 text-caption text-negative">
             Einen Deckel über 0 eintragen — oder das Feld leer lassen.
           </p>
         )}
 
         {accounts.length > 0 && (
           <>
-            <label className="mt-4 block text-[13px] font-medium text-zinc-500">
-              Liegt auf <span className="text-zinc-400">(optional)</span>
+            <label className="mt-4 block text-footnote font-medium text-label2">
+              Liegt auf <span className="text-label2">(optional)</span>
             </label>
             <div className="mt-1.5 flex flex-wrap gap-2">
-              <button type="button" onClick={() => setAccount(null)} className={chip(accountId === null)}>
+              <button type="button" onClick={() => setAccount(null)} aria-pressed={accountId === null} className={chip(accountId === null)}>
                 Ohne Konto
               </button>
               {accounts.map((a) => (
@@ -155,7 +155,7 @@ export default function PotSheet({ open, onClose, pot }: Props) {
                   key={a.id}
                   type="button"
                   onClick={() => setAccount(a.id)}
-                  className={chip(accountId === a.id)}
+                  aria-pressed={accountId === a.id} className={chip(accountId === a.id)}
                 >
                   {a.name}
                 </button>
@@ -164,16 +164,16 @@ export default function PotSheet({ open, onClose, pot }: Props) {
           </>
         )}
 
-        <label className="mt-4 flex items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3">
+        <label className="mt-4 flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
           <input
             type="checkbox"
             checked={active}
             onChange={(e) => setActive(e.target.checked)}
-            className="h-4 w-4 accent-brand-600"
+            className="h-4 w-4 accent-tint"
           />
-          <span className="text-[14px] text-zinc-700">
+          <span className="text-subhead text-label">
             Wird befüllt
-            <span className="block text-[12px] text-zinc-400">
+            <span className="block text-caption text-label2">
               Pausierte Töpfe bleiben stehen, bekommen aber nichts mehr
             </span>
           </span>
@@ -182,7 +182,7 @@ export default function PotSheet({ open, onClose, pot }: Props) {
         <button
           type="submit"
           disabled={!valid || busy}
-          className="mt-5 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
+          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
         >
           {pot ? 'Speichern' : 'Anlegen'}
         </button>
@@ -192,7 +192,7 @@ export default function PotSheet({ open, onClose, pot }: Props) {
             type="button"
             onClick={remove}
             disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-medium text-red-500 transition-colors duration-150 active:bg-red-50 disabled:opacity-40"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-body font-medium text-negative transition-colors duration-150 active:bg-fill/15 disabled:opacity-40"
           >
             <TrashIcon size={16} />
             Topf löschen

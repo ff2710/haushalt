@@ -53,14 +53,14 @@ export default function Transactions() {
       <div className="flex gap-2">
         <button
           onClick={openNew}
-          className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-brand-600 py-3 text-[14px] font-semibold text-white transition-opacity duration-150 active:opacity-80"
+          className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-tint py-3 text-subhead font-semibold text-on-tint transition-opacity duration-150 active:opacity-80"
         >
           <PlusIcon size={16} />
           Umsatz
         </button>
         <button
           onClick={() => setImportOpen(true)}
-          className="rounded-2xl bg-white px-4 py-3 text-[14px] font-medium text-zinc-700 shadow-soft transition-transform duration-150 active:scale-[0.98]"
+          className="rounded-2xl bg-surface px-4 py-3 text-subhead font-medium text-label shadow-soft transition-transform duration-150 active:scale-[0.98]"
         >
           CSV-Import
         </button>
@@ -68,18 +68,18 @@ export default function Transactions() {
 
       {/* Letzter Import — rückgängig machbar */}
       {lastBatch && (
-        <div className="mt-3 flex items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3">
+        <div className="mt-3 flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-medium text-zinc-700">
+            <p className="truncate text-footnote font-medium text-label">
               Letzter Import: {lastBatch.filename}
             </p>
-            <p className="text-[12px] text-zinc-400">
+            <p className="text-caption text-label2">
               {lastBatch.row_count} Umsätze · {formatDate(lastBatch.imported_at)}
             </p>
           </div>
           <button
             onClick={() => void undoImport(lastBatch.id)}
-            className="shrink-0 rounded-xl px-3 py-1.5 text-[13px] font-medium text-red-500 transition-colors duration-150 active:bg-red-50"
+            className="shrink-0 rounded-xl px-3 py-1.5 text-footnote font-medium text-negative transition-colors duration-150 active:bg-fill/15"
           >
             Rückgängig
           </button>
@@ -89,9 +89,9 @@ export default function Transactions() {
       {/* Liste. Dichte bewusst hoch gehalten: hier scrollt man durch viele
           Zeilen, und jeder Millimeter Rand kostet eine sichtbare Buchung. */}
       {transactions.length === 0 ? (
-        <div className="mt-3 rounded-3xl border border-dashed border-black/10 bg-white/50 p-8 text-center">
-          <p className="text-[15px] font-medium text-zinc-700">Noch keine Umsätze</p>
-          <p className="mt-1 text-[13px] leading-snug text-zinc-500">
+        <div className="mt-3 rounded-3xl border border-dashed border-sep bg-surface p-8 text-center">
+          <p className="text-body font-medium text-label">Noch keine Umsätze</p>
+          <p className="mt-1 text-footnote leading-snug text-label2">
             Erfasse deinen ersten Umsatz oder importiere eine CSV aus dem Banking.
           </p>
         </div>
@@ -99,7 +99,7 @@ export default function Transactions() {
         <div className="mt-3 space-y-2">
           {groups.map(([date, list]) => (
             <section key={date}>
-              <h3 className="mb-1 px-1 text-[12px] font-medium uppercase tracking-wide text-zinc-400">
+              <h3 className="mb-1 px-1 text-caption font-medium uppercase tracking-wide text-label2">
                 {formatDate(date)}
               </h3>
               <ul className="space-y-1">
@@ -112,26 +112,26 @@ export default function Transactions() {
                           setEditing(t)
                           setSheetOpen(true)
                         }}
-                        className="flex w-full items-center gap-2.5 rounded-xl bg-white px-2.5 py-2 text-left shadow-soft transition-transform duration-150 active:scale-[0.99]"
+                        className="flex w-full items-center gap-2.5 rounded-xl bg-surface px-2.5 py-2 text-left shadow-soft transition-transform duration-150 active:scale-[0.99]"
                       >
                         <div
                           className={
                             'flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] ' +
                             (t.type === 'income'
-                              ? 'bg-emerald-50 text-emerald-600'
-                              : 'bg-brand-50 text-brand-600')
+                              ? 'bg-positive/10 text-positive'
+                              : 'bg-tint/10 text-tint')
                           }
                         >
                           <MoneyFlyIcon size={16} />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[14px] font-medium text-zinc-900">
+                          <p className="truncate text-subhead font-medium text-label">
                             {t.description || '(ohne Beschreibung)'}
                           </p>
-                          <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-zinc-400">
+                          <p className="mt-0.5 flex items-center gap-1.5 text-caption text-label2">
                             {cat && <span className="truncate">{cat}</span>}
                             {t.source === 'csv' && (
-                              <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500">
+                              <span className="shrink-0 rounded bg-fill/10 px-1.5 py-0.5 text-caption2 font-medium text-label2">
                                 CSV
                               </span>
                             )}
@@ -139,8 +139,8 @@ export default function Transactions() {
                         </div>
                         <p
                           className={
-                            'shrink-0 text-[14px] font-semibold tabular-nums ' +
-                            (t.type === 'income' ? 'text-emerald-600' : 'text-zinc-900')
+                            'shrink-0 text-subhead font-semibold tabular-nums ' +
+                            (t.type === 'income' ? 'text-positive' : 'text-label')
                           }
                         >
                           {t.type === 'income' ? '+' : '−'}

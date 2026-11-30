@@ -35,35 +35,35 @@ export default function EstimateSheet({ open, onClose, estimate }: Props) {
     if (!valid || busy) return
     setBusy(true)
     const payload = { name: name.trim(), amount: amount as number }
-    if (estimate) await updateEstimate(estimate.id, payload)
-    else await addEstimate(payload)
+    const ok = estimate ? await updateEstimate(estimate.id, payload) : await addEstimate(payload)
     setBusy(false)
-    onClose()
+    // Bei einem Fehler bleibt das Sheet mit allen Eingaben offen.
+    if (ok) onClose()
   }
 
   const remove = async () => {
     if (!estimate || busy) return
     setBusy(true)
-    await deleteEstimate(estimate.id)
+    const ok = await deleteEstimate(estimate.id)
     setBusy(false)
-    onClose()
+    if (ok) onClose()
   }
 
   const field =
-    'mt-1.5 w-full rounded-2xl bg-zinc-100 px-4 py-3 text-[15px] text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-400'
+    'mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint'
 
   return (
     <BottomSheet open={open} onClose={onClose}>
       <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-[17px] font-semibold tracking-[-0.3px] text-zinc-900">
+        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
           {estimate ? 'Schätzposten bearbeiten' : 'Neuer Schätzposten'}
         </h2>
-        <p className="mt-1 text-[13px] leading-snug text-zinc-500">
+        <p className="mt-1 text-footnote leading-snug text-label2">
           Grober Monatsbetrag fürs Variable — fließt in die Prognose ein.
         </p>
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Name</label>
-        <input
+        <label className="mt-4 block text-footnote font-medium text-label2">Name</label>
+        <input aria-label="Name"
           autoFocus={!estimate}
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -71,8 +71,8 @@ export default function EstimateSheet({ open, onClose, estimate }: Props) {
           className={field}
         />
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Betrag pro Monat</label>
-        <input
+        <label className="mt-4 block text-footnote font-medium text-label2">Betrag pro Monat</label>
+        <input aria-label="Betrag pro Monat"
           inputMode="decimal"
           value={amountRaw}
           onChange={(e) => setAmount(e.target.value)}
@@ -80,13 +80,13 @@ export default function EstimateSheet({ open, onClose, estimate }: Props) {
           className={field}
         />
         {isBadEuroInput(amountRaw, { allowZero: true }) && (
-          <p role="alert" className="mt-1.5 text-[12px] text-red-600">Bitte eindeutig eingeben, z. B. 1.234,50</p>
+          <p role="alert" className="mt-1.5 text-caption text-negative">Bitte eindeutig eingeben, z. B. 1.234,50</p>
         )}
 
         <button
           type="submit"
           disabled={!valid || busy}
-          className="mt-5 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
+          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
         >
           {estimate ? 'Speichern' : 'Anlegen'}
         </button>
@@ -96,7 +96,7 @@ export default function EstimateSheet({ open, onClose, estimate }: Props) {
             type="button"
             onClick={remove}
             disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-medium text-red-500 transition-colors duration-150 active:bg-red-50 disabled:opacity-40"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-body font-medium text-negative transition-colors duration-150 active:bg-fill/15 disabled:opacity-40"
           >
             <TrashIcon size={16} />
             Löschen

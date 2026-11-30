@@ -100,6 +100,8 @@ export default function SankeyChart({ flow, totals, mode, onSelect }: Props) {
     <div ref={wrap} className="w-full">
       {width > 0 && layout.nodes.length > 0 && (
         <svg
+          role="img"
+          aria-label={`Geldfluss: Einnahmen ${formatMoney(totals.income)}, Ausgaben ${formatMoney(totals.expense)}. Alle Posten stehen in der Kategorienliste darunter.`}
           width="100%"
           height={layout.height}
           viewBox={`0 0 ${width} ${layout.height}`}
@@ -185,15 +187,15 @@ export default function SankeyChart({ flow, totals, mode, onSelect }: Props) {
                   textAnchor={first ? 'start' : 'end'}
                   dominantBaseline="central"
                   fontSize={11}
-                  className="pointer-events-none select-none fill-zinc-700 transition-opacity duration-150"
+                  className="pointer-events-none select-none fill-label transition-opacity duration-150"
                   opacity={dim(on)}
-                  stroke="#ffffff"
+                  stroke="rgb(var(--c-surface))"
                   strokeWidth={3}
                   strokeLinejoin="round"
                   paintOrder="stroke"
                 >
                   {n.name}
-                  <tspan className="fill-zinc-400"> {label(n)}</tspan>
+                  <tspan className="fill-label2"> {label(n)}</tspan>
                 </text>
               )
             })}

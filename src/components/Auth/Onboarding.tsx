@@ -49,28 +49,28 @@ export default function Onboarding() {
   }
 
   const inputCls =
-    'w-full rounded-xl bg-zinc-50 ring-1 ring-black/[0.10] px-4 py-3 text-[15px] ' +
-    'text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 ' +
-    'focus:ring-brand-500 transition-[box-shadow] duration-150'
+    'w-full rounded-xl bg-fill/10 px-4 py-3 text-body ' +
+    'text-label placeholder:text-label2/70 focus:outline-none focus:ring-2 ' +
+    'focus:ring-tint transition-[box-shadow] duration-150'
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F5F5F2] px-4">
+    <div className="flex min-h-[100dvh] items-center justify-center bg-bg px-4">
       <motion.div
         initial={{ opacity: 0, y: 20, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.35, ease: [0.25, 0.1, 0.25, 1] }}
         className="w-full max-w-sm"
       >
-        <div className="rounded-3xl bg-white p-8 shadow-card-lg ring-1 ring-black/[0.05]">
+        <div className="rounded-3xl bg-surface p-8 shadow-float ring-1 ring-sep">
           <div className="mb-8 text-center">
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-[18px] bg-brand-600 text-white shadow-soft">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-[18px] bg-tint text-on-tint shadow-soft">
               <HouseIcon size={26} />
             </div>
-            <h1 className="text-[22px] font-bold tracking-[-0.5px] text-zinc-900">
+            <h1 className="text-title2 font-bold tracking-[-0.5px] text-label">
               Willkommen!
             </h1>
-            <p className="mt-2 text-[14px] leading-snug text-zinc-500">
-              Wie heißt du? Dein Name wird deinem Partner angezeigt.
+            <p className="mt-2 text-subhead leading-snug text-label2">
+              Wie heißt du? Dein Name ist für die verknüpfte Person sichtbar.
             </p>
           </div>
 
@@ -82,20 +82,20 @@ export default function Onboarding() {
                 onClick={() => fileInputRef.current?.click()}
                 className="relative"
               >
-                <div className="h-20 w-20 overflow-hidden rounded-full bg-zinc-100">
+                <div className="h-20 w-20 overflow-hidden rounded-full bg-fill/10">
                   {avatarPreview ? (
                     <img src={avatarPreview} alt="Vorschau" className="h-full w-full object-cover" draggable={false} />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center text-zinc-300">
+                    <div className="flex h-full w-full items-center justify-center text-label2">
                       <CameraIcon size={32} />
                     </div>
                   )}
                 </div>
-                <div className="absolute bottom-0 right-0 flex h-6 w-6 items-center justify-center rounded-full bg-brand-600 text-white shadow">
+                <div className="absolute bottom-0 right-0 flex h-6 w-6 items-center justify-center rounded-full bg-tint text-on-tint shadow">
                   <CameraIcon size={13} strokeWidth={2} />
                 </div>
               </button>
-              <p className="text-center text-[11px] leading-snug text-zinc-400">
+              <p className="text-center text-caption2 leading-snug text-label2">
                 Optional · kann später in den Einstellungen geändert werden
               </p>
               <input
@@ -108,25 +108,25 @@ export default function Onboarding() {
             </div>
 
             {isPersonB && (
-              <div className="flex items-center gap-3 rounded-2xl bg-brand-50 p-4">
+              <div className="flex items-center gap-3 rounded-2xl bg-tint/10 p-4">
                 <AvatarCircle
                   name={nameA}
                   avatarUrl={profileA?.avatar_url}
                   size={40}
-                  bgClassName="bg-brand-100"
-                  textClassName="text-brand-700"
+                  bgClassName="bg-tint/10"
+                  textClassName="text-tint"
                 />
-                <p className="text-[14px] font-medium text-brand-700">
+                <p className="text-subhead font-medium text-tint">
                   Du verbindest dich mit {nameA}s Haushalt
                 </p>
               </div>
             )}
 
             <div className="space-y-1.5">
-              <label className="block text-[13px] font-medium text-zinc-600">
+              <label className="block text-footnote font-medium text-label2">
                 Dein Name
               </label>
-              <input
+              <input aria-label="Dein Name"
                 ref={inputRef}
                 type="text"
                 required
@@ -135,12 +135,12 @@ export default function Onboarding() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className={inputCls}
-                placeholder="z. B. Caro"
+                placeholder="Vorname"
               />
             </div>
 
             {error && (
-              <p className="rounded-xl bg-red-50 px-4 py-2.5 text-[13px] leading-snug text-red-700">
+              <p className="rounded-xl bg-negative/10 px-4 py-2.5 text-footnote leading-snug text-negative">
                 {error}
               </p>
             )}
@@ -148,7 +148,7 @@ export default function Onboarding() {
             <button
               type="submit"
               disabled={busy || !name.trim()}
-              className="mt-1 w-full rounded-xl bg-brand-600 py-3 text-[15px] font-semibold text-white transition-all duration-150 hover:bg-brand-700 active:scale-[0.97] disabled:opacity-50"
+              className="mt-1 w-full rounded-xl bg-tint py-3 text-body font-semibold text-on-tint transition-all duration-150 active:scale-[0.97] disabled:opacity-50"
             >
               {busy ? 'Speichern…' : 'Los geht\'s'}
             </button>
@@ -158,7 +158,7 @@ export default function Onboarding() {
             <button
               type="button"
               onClick={() => void signOut()}
-              className="text-[13px] text-zinc-400 transition-opacity duration-150 hover:opacity-75"
+              className="text-footnote text-label2 transition-opacity duration-150"
             >
               Abmelden
             </button>

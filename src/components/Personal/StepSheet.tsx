@@ -63,37 +63,37 @@ export default function StepSheet({ open, onClose, step }: Props) {
       position: step?.position ?? allocationSteps.length,
       active,
     }
-    if (step) await updateStep(step.id, payload)
-    else await addStep(payload)
+    const ok = step ? await updateStep(step.id, payload) : await addStep(payload)
     setBusy(false)
-    onClose()
+    // Bei einem Fehler bleibt das Sheet mit allen Eingaben offen.
+    if (ok) onClose()
   }
 
   const remove = async () => {
     if (!step || busy) return
     setBusy(true)
-    await deleteStep(step.id)
+    const ok = await deleteStep(step.id)
     setBusy(false)
-    onClose()
+    if (ok) onClose()
   }
 
   const field =
-    'mt-1.5 w-full rounded-2xl bg-zinc-100 px-4 py-3 text-[15px] text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-400'
+    'mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint'
   const chip = (on: boolean) =>
-    'rounded-xl px-3 py-2 text-[13px] font-medium transition-colors duration-150 ' +
-    (on ? 'bg-brand-600 text-white' : 'bg-zinc-100 text-zinc-600')
+    'hit rounded-xl px-3 py-2 text-footnote font-medium transition-colors duration-150 ' +
+    (on ? 'bg-tint text-on-tint' : 'bg-fill/10 text-label2')
 
   const help = KINDS.find((k) => k.id === kind)?.help ?? ''
 
   return (
     <BottomSheet open={open} onClose={onClose}>
       <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-[17px] font-semibold tracking-[-0.3px] text-zinc-900">
+        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
           {step ? 'Stufe bearbeiten' : 'Neue Stufe'}
         </h2>
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Name</label>
-        <input
+        <label className="mt-4 block text-footnote font-medium text-label2">Name</label>
+        <input aria-label="Name"
           autoFocus={!step}
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -101,30 +101,31 @@ export default function StepSheet({ open, onClose, step }: Props) {
           className={field}
         />
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Art</label>
+        <label className="mt-4 block text-footnote font-medium text-label2">Art</label>
         <div className="mt-1.5 flex flex-wrap gap-2">
           {KINDS.map((k) => (
-            <button key={k.id} type="button" onClick={() => setKind(k.id)} className={chip(kind === k.id)}>
+            <button key={k.id} type="button" onClick={() => setKind(k.id)} aria-pressed={kind === k.id} className={chip(kind === k.id)}>
               {k.label}
             </button>
           ))}
         </div>
-        <p className="mt-1.5 text-[12px] leading-snug text-zinc-400">{help}</p>
+        <p className="mt-1.5 text-caption leading-snug text-label2">{help}</p>
 
         {needsValue && (
           <>
-            <label className="mt-4 block text-[13px] font-medium text-zinc-500">
+            <label className="mt-4 block text-footnote font-medium text-label2">
               {kind === 'percent' ? 'Anteil in Prozent' : 'Betrag je Monat'}
             </label>
             <input
+              aria-label={kind === 'percent' ? 'Anteil in Prozent' : 'Betrag je Monat'}
               inputMode="decimal"
               value={raw}
               onChange={(e) => setRaw(e.target.value)}
               placeholder={kind === 'percent' ? '10' : '0,00'}
               className={field}
             />
-            {invalid && (
-              <p className="mt-1.5 text-[12px] text-red-500">
+            {invalid && raw.trim() !== '' && (
+              <p className="mt-1.5 text-caption text-negative">
                 {kind === 'percent'
                   ? 'Bitte einen Anteil zwischen 0 und 100 eintragen.'
                   : 'Bitte eindeutig eingeben, z. B. 1.234,50'}
@@ -133,16 +134,16 @@ export default function StepSheet({ open, onClose, step }: Props) {
           </>
         )}
 
-        <label className="mt-4 flex items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3">
+        <label className="mt-4 flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
           <input
             type="checkbox"
             checked={active}
             onChange={(e) => setActive(e.target.checked)}
-            className="h-4 w-4 accent-brand-600"
+            className="h-4 w-4 accent-tint"
           />
-          <span className="text-[14px] text-zinc-700">
+          <span className="text-subhead text-label">
             Läuft mit
-            <span className="block text-[12px] text-zinc-400">
+            <span className="block text-caption text-label2">
               Pausierte Stufen bekommen nichts, bleiben aber erhalten
             </span>
           </span>
@@ -151,7 +152,7 @@ export default function StepSheet({ open, onClose, step }: Props) {
         <button
           type="submit"
           disabled={!name.trim() || invalid || busy}
-          className="mt-5 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
+          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
         >
           {step ? 'Speichern' : 'Anlegen'}
         </button>
@@ -161,7 +162,7 @@ export default function StepSheet({ open, onClose, step }: Props) {
             type="button"
             onClick={remove}
             disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-medium text-red-500 transition-colors duration-150 active:bg-red-50 disabled:opacity-40"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-body font-medium text-negative transition-colors duration-150 active:bg-fill/15 disabled:opacity-40"
           >
             <TrashIcon size={16} />
             Stufe löschen

@@ -41,7 +41,7 @@ export default function BudgetSheet({ open, onClose, category }: Props) {
     e.preventDefault()
     if (!category || invalid || busy) return
     setBusy(true)
-    await updateCategory(category.id, {
+    const ok = await updateCategory(category.id, {
       name: category.name,
       type: category.type,
       color: category.color,
@@ -49,23 +49,23 @@ export default function BudgetSheet({ open, onClose, category }: Props) {
       warn_ratio: warnRatio,
     })
     setBusy(false)
-    onClose()
+    if (ok) onClose()
   }
 
   const field =
-    'mt-1.5 w-full rounded-2xl bg-zinc-100 px-4 py-3 text-[15px] text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-400'
+    'mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint'
 
   return (
     <BottomSheet open={open} onClose={onClose}>
       <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-[17px] font-semibold tracking-[-0.3px] text-zinc-900">
+        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
           Budget: {category?.name}
         </h2>
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">
-          Monatsbudget <span className="text-zinc-400">(leer = kein Budget)</span>
+        <label className="mt-4 block text-footnote font-medium text-label2">
+          Monatsbudget <span className="text-label2">(leer = kein Budget)</span>
         </label>
-        <input
+        <input aria-label="Monatsbudget"
           autoFocus
           inputMode="decimal"
           value={amountRaw}
@@ -74,12 +74,12 @@ export default function BudgetSheet({ open, onClose, category }: Props) {
           className={field}
         />
         {invalid && (
-          <p className="mt-1.5 text-[12px] text-red-500">
+          <p className="mt-1.5 text-caption text-negative">
             Bitte einen Betrag über 0 eintragen — oder das Feld leer lassen.
           </p>
         )}
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Warnen ab</label>
+        <label className="mt-4 block text-footnote font-medium text-label2">Warnen ab</label>
         <div className="mt-1.5 flex flex-wrap gap-2">
           {WARN_STEPS.map((w) => (
             <button
@@ -87,8 +87,8 @@ export default function BudgetSheet({ open, onClose, category }: Props) {
               type="button"
               onClick={() => setWarn(w)}
               className={
-                'rounded-xl px-3 py-2 text-[13px] font-medium transition-colors duration-150 ' +
-                (warnRatio === w ? 'bg-brand-600 text-white' : 'bg-zinc-100 text-zinc-600')
+                'hit rounded-xl px-3 py-2 text-footnote font-medium transition-colors duration-150 ' +
+                (warnRatio === w ? 'bg-tint text-on-tint' : 'bg-fill/10 text-label2')
               }
             >
               {Math.round(w * 100)} %
@@ -96,7 +96,7 @@ export default function BudgetSheet({ open, onClose, category }: Props) {
           ))}
         </div>
         {budget !== null && budget > 0 && (
-          <p className="mt-2 text-[12px] text-zinc-400">
+          <p className="mt-2 text-caption text-label2">
             Hinweis erscheint ab {formatMoney(budget * warnRatio)}.
           </p>
         )}
@@ -104,7 +104,7 @@ export default function BudgetSheet({ open, onClose, category }: Props) {
         <button
           type="submit"
           disabled={invalid || busy}
-          className="mt-5 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
+          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
         >
           Speichern
         </button>

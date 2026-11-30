@@ -63,14 +63,14 @@ export default function PlanningDebts() {
                   {D > 0 && sep}
                   <button
                     onClick={() => show(d)}
-                    className={`${rowCls} transition-colors duration-100 active:bg-zinc-50`}
+                    className={`${rowCls} transition-colors duration-100 active:bg-fill/15`}
                   >
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline justify-between gap-3">
                         <span
                           className={
-                            'truncate text-[15px] font-medium ' +
-                            (d.active ? 'text-zinc-900' : 'text-zinc-400')
+                            'truncate text-body font-medium ' +
+                            (d.active ? 'text-label' : 'text-label2')
                           }
                         >
                           {d.creditor}
@@ -78,8 +78,8 @@ export default function PlanningDebts() {
                         </span>
                         <span
                           className={
-                            'shrink-0 text-[15px] font-semibold tabular-nums ' +
-                            (done ? 'text-emerald-600' : 'text-zinc-900')
+                            'shrink-0 text-body font-semibold tabular-nums ' +
+                            (done ? 'text-positive' : 'text-label')
                           }
                         >
                           {done ? 'getilgt' : formatMoney(rest)}
@@ -89,11 +89,11 @@ export default function PlanningDebts() {
                       <span className="mt-1.5 block">
                         <Bar
                           ratio={initial > 0 ? paid / initial : 0}
-                          className={done ? 'bg-emerald-500' : 'bg-brand-600'}
+                          className={done ? 'bg-positive/100' : 'bg-tint'}
                         />
                       </span>
 
-                      <span className="mt-1 block text-[12px] text-zinc-400">
+                      <span className="mt-1 block text-caption text-label2">
                         {formatMoney(paid)} von {formatMoney(initial)} getilgt
                         {!done && rate > 0 && months !== null && (
                           <> · bei {formatMoney(rate)}/Monat fertig im {monthLabel(months)}</>
@@ -102,10 +102,10 @@ export default function PlanningDebts() {
                       </span>
 
                       {d.note && (
-                        <span className="mt-1 block truncate text-[12px] text-zinc-400">{d.note}</span>
+                        <span className="mt-1 block truncate text-caption text-label2">{d.note}</span>
                       )}
                     </span>
-                    <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-zinc-300" />
+                    <ChevronRightIcon size={14} strokeWidth={2.5} className="shrink-0 text-label3" />
                   </button>
                 </div>
               )
@@ -118,24 +118,24 @@ export default function PlanningDebts() {
         <section>
           <div className={`${card} p-4`}>
             {allClear ? (
-              <p className="text-[15px] font-medium text-emerald-600">
+              <p className="text-body font-medium text-positive">
                 Alles getilgt — {formatMoney(summary.paid)} insgesamt zurückgezahlt.
               </p>
             ) : (
               <>
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-[14px] text-zinc-500">Noch offen</span>
-                  <span className="text-[17px] font-semibold tabular-nums text-zinc-900">
+                  <span className="text-subhead text-label2">Noch offen</span>
+                  <span className="text-body font-semibold tabular-nums text-label">
                     {formatMoney(summary.open)}
                   </span>
                 </div>
                 <div className="mt-1.5">
                   <Bar
                     ratio={summary.total > 0 ? summary.paid / summary.total : 0}
-                    className="bg-brand-600"
+                    className="bg-tint"
                   />
                 </div>
-                <p className="mt-1.5 text-[12px] text-zinc-400">
+                <p className="mt-1.5 text-caption text-label2">
                   {formatMoney(summary.paid)} von {formatMoney(summary.total)} geschafft
                   {summary.rate > 0 &&
                     monthsToClear(summary.open, summary.rate) !== null && (

@@ -2,15 +2,26 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useApp } from '../../context/AppContext'
 import { PlusIcon } from '../ui/Icon'
-import BottomSheet from '../ui/BottomSheet'
+import Sheet, { SheetHost } from '../ui/Sheet'
+import { Group } from '../ui/List'
+import { SelectRow, TextRow } from '../ui/Fields'
 
-export default function AddItemForm({
-  open,
-  onClose,
-}: {
-  open: boolean
-  onClose: () => void
-}) {
+// Serienerfassung nach Apple-Muster:
+// - Steht etwas im Feld: rechts "Hinzufuegen" (legt an, Sheet und Fokus
+//   bleiben), links "Abbrechen" (fragt vor dem Verwerfen nach).
+// - Ist das Feld leer: rechts "Fertig" (schliesst).
+// - Return legt ebenfalls an und bleibt fuer den naechsten Artikel offen.
+// Herunterziehen oder Tippen daneben fragt nach, wenn schon etwas dasteht.
+
+export default function AddItemForm({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <SheetHost open={open}>
+      <AddItemSheet onClose={onClose} />
+    </SheetHost>
+  )
+}
+
+function AddItemSheet({ onClose }: { onClose: () => void }) {
   const { addItem, stores, categories, addStore, addCategory, units } = useApp()
   const [name, setName]               = useState('')
   const [quantity, setQuantity]       = useState('')
@@ -28,9 +39,6 @@ export default function AddItemForm({
   const newCategoryRef = useRef<HTMLInputElement>(null)
   // Doppel-Sperre. Als Ref, weil sie sofort greifen muss; `busy` ist nur fürs UI.
   const busyRef        = useRef(false)
-  // Zählt beim Schließen hoch: eine späte Antwort darf ein inzwischen neu
-  // geöffnetes Sheet weder befüllen noch schließen.
-  const sessionRef     = useRef(0)
   const flashTimer     = useRef<ReturnType<typeof setTimeout>>()
   // Return während eines laufenden Speicherns: vorgemerkt statt verschluckt.
   const queuedRef      = useRef(false)
@@ -38,27 +46,15 @@ export default function AddItemForm({
   const draftRef       = useRef({ name, quantity, unit, categoryId })
   draftRef.current     = { name, quantity, unit, categoryId }
 
+  // Faengt spaete Antworten ab, wenn das Sheet schon zu ist.
+  const aliveRef = useRef(true)
   useEffect(() => {
-    if (open) {
-      const t = setTimeout(() => nameRef.current?.focus(), 120)
-      return () => clearTimeout(t)
-    }
-  }, [open])
-
-  useEffect(() => {
-    if (!open) {
-      setName(''); setQuantity(''); setUnit('')
-      setStoreId(''); setCategoryId('')
-      setAddingFor(null); setNewGroupName(''); setGroupError('')
-      setBusy(false); setJustAdded(false)
-      busyRef.current = false
-      queuedRef.current = false
-      sessionRef.current += 1
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
       clearTimeout(flashTimer.current)
     }
-  }, [open])
-
-  useEffect(() => () => clearTimeout(flashTimer.current), [])
+  }, [])
 
   // Das Sheet bleibt nach dem Anlegen offen (wie Apple Erinnerungen), weil wir
   // meist mehrere Artikel am Stück eintragen. Das dreht das automatische
@@ -70,20 +66,17 @@ export default function AddItemForm({
   // Enter, kein blur(), und das Namensfeld wird nie disabled, readOnly oder neu
   // gemountet (auch nicht während busy). Auf diesem Weg gibt der Code den Fokus
   // also nie ab. Ob iOS die Tastatur wirklich oben lässt, zeigt nur das Gerät.
-  const add = async ({ keepOpen }: { keepOpen: boolean }) => {
+  const add = async () => {
     const trimmed = name.trim()
     if (!trimmed || busyRef.current) return
     busyRef.current = true
     setBusy(true)
     setJustAdded(false)
     clearTimeout(flashTimer.current)
-    const session = sessionRef.current
 
     // Vor dem await leeren: wer schon den nächsten Artikel tippt, soll ihn
     // nicht durch die Server-Antwort verlieren. Der Laden bleibt gesetzt.
-    if (keepOpen) {
-      setName(''); setQuantity(''); setUnit(''); setCategoryId('')
-    }
+    setName(''); setQuantity(''); setUnit(''); setCategoryId('')
 
     const ok = await addItem({
       name:        trimmed,
@@ -92,7 +85,7 @@ export default function AddItemForm({
       store_id:    storeId    || null,
       category_id: categoryId || null,
     })
-    if (session !== sessionRef.current) return
+    if (!aliveRef.current) return
     busyRef.current = false
     setBusy(false)
 
@@ -101,13 +94,11 @@ export default function AddItemForm({
       queuedRef.current = false
       // Eingabe nur als Ganzes zurückholen, und nur in ein unberührtes Formular.
       // Sonst mischen sich alter und neuer Artikel; der Toast nennt den Namen.
-      if (keepOpen && !now.name && !now.quantity && !now.unit && !now.categoryId) {
+      if (!now.name && !now.quantity && !now.unit && !now.categoryId) {
         setName(name); setQuantity(quantity); setUnit(unit); setCategoryId(categoryId)
       }
       return
     }
-    // „Fertig“ schließt nicht, wenn inzwischen etwas anderes im Namensfeld steht.
-    if (!keepOpen && (!now.name.trim() || now.name === name)) { onClose(); return }
     setJustAdded(true)
     flashTimer.current = setTimeout(() => setJustAdded(false), 1200)
   }
@@ -117,13 +108,19 @@ export default function AddItemForm({
   useEffect(() => {
     if (busy || !queuedRef.current) return
     queuedRef.current = false
-    void add({ keepOpen: true })
+    void add()
   }, [busy])
 
-  // „Fertig“: einen noch dastehenden Namen anlegen, dann schließen.
-  const finish = () => {
-    if (name.trim()) void add({ keepOpen: false })
-    else onClose()
+  const hasInput = !!(name.trim() || quantity.trim())
+
+  // Der Knopf oben rechts: "Hinzufügen", solange etwas dasteht, sonst "Fertig".
+  const headerAction = () => {
+    if (!hasInput) {
+      onClose()
+      return
+    }
+    nameRef.current?.focus()
+    void add()
   }
 
   // Return in Name oder Menge (Hardware-Tastatur): anlegen und offen bleiben.
@@ -135,7 +132,7 @@ export default function AddItemForm({
     if (!name.trim()) return
     nameRef.current?.focus()
     if (busyRef.current) { queuedRef.current = true; return }
-    void add({ keepOpen: true })
+    void add()
   }
 
   const startAddNew = (for_: 'store' | 'category') => {
@@ -166,182 +163,109 @@ export default function AddItemForm({
     setNewGroupName('')
   }
 
-  const pill = (active: boolean) =>
-    'shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-all duration-150 active:scale-95 ' +
-    (active ? 'bg-brand-600 text-white' : 'bg-zinc-100 text-zinc-500')
+  const chip = (active: boolean) =>
+    'hit min-h-[2.25rem] flex-none rounded-full px-3.5 text-subhead ' +
+    (active ? 'bg-tint font-semibold text-on-tint' : 'bg-fill/15 text-label')
 
-  const pillNew =
-    'shrink-0 flex items-center gap-1 rounded-full border border-dashed border-zinc-300 px-3.5 py-1.5 ' +
-    'text-[13px] font-semibold text-zinc-400 transition-all duration-150 active:scale-95 hover:border-zinc-400 hover:text-zinc-500'
-
-  const sectionLabel = 'mb-2.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-400'
-  const divider      = <div className="h-px bg-zinc-100" />
-
-  const newGroupInput = (for_: 'store' | 'category') => (
-    <AnimatePresence>
+  const groupChips = (
+    for_: 'store' | 'category',
+    list: { id: string; name: string }[],
+    selected: string,
+    select: (id: string) => void,
+  ) => (
+    <section>
+      <h3 className="mb-1.5 px-4 text-footnote text-label2">{for_ === 'store' ? 'Laden' : 'Kategorie'}</h3>
+      <div
+        role="radiogroup"
+        aria-label={for_ === 'store' ? 'Laden' : 'Kategorie'}
+        className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 py-1"
+      >
+        {[{ id: '', name: for_ === 'store' ? 'Keiner' : 'Keine' }, ...list].map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            role="radio"
+            aria-checked={selected === g.id}
+            // Das Namensfeld behaelt den Fokus, die Tastatur bleibt offen.
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => select(g.id)}
+            className={chip(selected === g.id)}
+          >
+            {g.name}
+          </button>
+        ))}
+        <button type="button" onClick={() => startAddNew(for_)} className={chip(false) + ' flex items-center gap-1 text-tint'}>
+          <PlusIcon size={12} strokeWidth={2.5} />
+          Neu
+        </button>
+      </div>
       {addingFor === for_ && (
-        <motion.div
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: 'auto' }}
-          exit={{ opacity: 0, height: 0 }}
-          transition={{ duration: 0.18 }}
-          className="overflow-hidden"
-        >
-          <div className="mt-2.5 flex gap-2 px-px pb-px">
+        <div className="mt-2">
+          <div className="flex items-center gap-2 rounded-xl bg-surface pl-4 pr-2">
             <input
               ref={for_ === 'store' ? newStoreRef : newCategoryRef}
+              aria-label={for_ === 'store' ? 'Name des neuen Ladens' : 'Name der neuen Kategorie'}
               value={newGroupName}
               onChange={(e) => { setNewGroupName(e.target.value); setGroupError('') }}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void confirmNewGroup() } }}
-              placeholder={for_ === 'store' ? 'Neuer Laden…' : 'Neue Kategorie…'}
-              className={
-                'min-w-0 flex-1 rounded-xl px-3.5 py-2.5 text-[15px] text-zinc-900 placeholder:text-zinc-400 ' +
-                'focus:outline-none focus:ring-2 transition-[box-shadow] duration-150 ' +
-                (groupError ? 'bg-red-50 ring-2 ring-red-400' : 'bg-zinc-50 ring-1 ring-black/[0.08] focus:ring-brand-500')
-              }
+              placeholder={for_ === 'store' ? 'Neuer Laden' : 'Neue Kategorie'}
+              className="min-w-0 flex-1 bg-transparent py-2.5 text-body placeholder:text-label2/70 focus:outline-none"
             />
-            <button
-              type="button"
-              onClick={() => void confirmNewGroup()}
-              className="shrink-0 rounded-xl bg-brand-600 px-4 text-[14px] font-semibold text-white transition-all duration-150 active:scale-95"
-            >
-              OK
+            <button type="button" onClick={() => void confirmNewGroup()} className="min-h-[44px] px-2 text-body font-semibold text-tint">
+              Anlegen
             </button>
           </div>
-          {groupError && (
-            <p className="mt-1 pl-1 text-[12px] font-medium text-red-500">{groupError}</p>
-          )}
-        </motion.div>
+          {groupError && <p role="alert" className="mt-1 px-4 text-footnote text-negative">{groupError}</p>}
+        </div>
       )}
-    </AnimatePresence>
+    </section>
   )
 
   return (
-    <BottomSheet open={open} onClose={onClose}>
-      {/* Bewusst ohne Submit-Knopf: angelegt wird nur über Return oder „Fertig“.
-          So können die Eingaben für neue Läden/Kategorien nichts absenden. */}
-      <form onSubmit={(e) => e.preventDefault()} className="flex flex-col">
-
-              {/* Bestätigung oben links; absolut, damit nichts verspringt */}
-              <div role="status" className="pointer-events-none absolute left-5 top-4">
-                <AnimatePresence>
-                  {justAdded && (
-                    <motion.span
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.15 }}
-                      className="block text-[13px] font-semibold text-emerald-600"
-                    >
-                      ✓ Hinzugefügt
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              {/* „Fertig“ oben rechts, bündig mit dem Drag-Handle — nie von der
-                  Tastatur verdeckt, anders als ein Knopf am unteren Rand.
-                  Runterziehen und Tippen daneben schließen ohne Anlegen. */}
-              <button
-                type="button"
-                onClick={finish}
-                disabled={busy && !!name.trim()}
-                className="absolute right-5 top-4 text-[15px] font-semibold text-brand-600 transition-opacity duration-150 disabled:opacity-30"
-              >
-                Fertig
-              </button>
-
-              {/* Artikelname — groß und zentriert */}
-              <div className="px-5 pt-5 pb-5 text-center">
-                <input
-                  ref={nameRef}
-                  value={name}
-                  onChange={(e) => { queuedRef.current = false; setName(e.target.value) }}
-                  onKeyDown={handleReturn}
-                  enterKeyHint="enter"
-                  placeholder="Was wird gebraucht?"
-                  className="w-full bg-transparent text-center text-[22px] font-semibold tracking-tight text-zinc-900 placeholder:text-zinc-300 focus:outline-none"
-                />
-              </div>
-
-              {divider}
-
-              {/* Menge & Einheit */}
-              <div className="px-5 pt-4 pb-4">
-                <p className={sectionLabel}>Menge &amp; Einheit</p>
-                <div className="flex gap-2">
-                  <input
-                    value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
-                    onKeyDown={handleReturn}
-                    placeholder="Menge"
-                    inputMode="decimal"
-                    className="w-24 shrink-0 rounded-xl bg-zinc-50 px-3.5 py-2.5 text-[15px] text-zinc-900 ring-1 ring-black/[0.08] placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-[box-shadow] duration-150"
-                  />
-                  <select
-                    value={unit}
-                    onChange={(e) => setUnit(e.target.value)}
-                    className="w-24 shrink-0 rounded-xl bg-zinc-50 px-3 py-2.5 text-[15px] text-zinc-900 ring-1 ring-black/[0.08] focus:outline-none focus:ring-2 focus:ring-brand-500 transition-[box-shadow] duration-150"
-                  >
-                    <option value="">Einheit</option>
-                    {units.map((u) => <option key={u} value={u}>{u}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              {divider}
-
-              {/* Laden */}
-              <div className="px-5 pt-4 pb-4">
-                <p className={sectionLabel}>Laden</p>
-                <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-none" data-no-swipe>
-                  <button type="button" onClick={() => setStoreId('')} className={pill(storeId === '')}>
-                    Keiner
-                  </button>
-                  {stores.map((s) => (
-                    <button key={s.id} type="button" onClick={() => setStoreId(s.id)} className={pill(storeId === s.id)}>
-                      {s.name}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => startAddNew('store')}
-                    className={pillNew}
-                  >
-                    <PlusIcon size={11} strokeWidth={2.5} />
-                    Neu
-                  </button>
-                </div>
-                {newGroupInput('store')}
-              </div>
-
-              {divider}
-
-              {/* Kategorie */}
-              <div className="px-5 pt-4 pb-4">
-                <p className={sectionLabel}>Kategorie</p>
-                <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-none" data-no-swipe>
-                  <button type="button" onClick={() => setCategoryId('')} className={pill(categoryId === '')}>
-                    Keine
-                  </button>
-                  {categories.map((c) => (
-                    <button key={c.id} type="button" onClick={() => setCategoryId(c.id)} className={pill(categoryId === c.id)}>
-                      {c.name}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => startAddNew('category')}
-                    className={pillNew}
-                  >
-                    <PlusIcon size={11} strokeWidth={2.5} />
-                    Neu
-                  </button>
-                </div>
-                {newGroupInput('category')}
-              </div>
-
-      </form>
-    </BottomSheet>
+    <Sheet
+      title="Neue Artikel"
+      onClose={onClose}
+      cancelLabel={hasInput ? 'Abbrechen' : null}
+      dirty={hasInput}
+      confirm={{
+        label: hasInput ? 'Hinzufügen' : 'Fertig',
+        keepOpen: true,
+        disabled: hasInput && (!name.trim() || busy),
+        onConfirm: headerAction,
+      }}
+    >
+      <div className="space-y-5 pt-2">
+        <Group>
+          <TextRow
+            label="Artikelname"
+            placeholder="Was wird gebraucht?"
+            inputRef={nameRef}
+            autoFocus
+            value={name}
+            onChange={(v) => { queuedRef.current = false; setName(v) }}
+            onKeyDown={handleReturn}
+            enterKeyHint="enter"
+          />
+        </Group>
+        <div role="status" className="!mt-1 h-5 px-4 text-footnote font-semibold text-positive">
+          <AnimatePresence>
+            {justAdded && (
+              <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                ✓ Hinzugefügt
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </div>
+        <Group className="!mt-1">
+          <TextRow inline label="Menge" value={quantity} onChange={setQuantity} onKeyDown={handleReturn} inputMode="decimal" />
+          <SelectRow label="Einheit" value={unit} onChange={setUnit}>
+            <option value="">Keine</option>
+            {units.map((u) => <option key={u} value={u}>{u}</option>)}
+          </SelectRow>
+        </Group>
+        {groupChips('store', stores, storeId, setStoreId)}
+        {groupChips('category', categories, categoryId, setCategoryId)}
+      </div>
+    </Sheet>
   )
 }

@@ -3,6 +3,68 @@
 @tailwind utilities;
 
 @layer base {
+  /* Farbrollen. Werte als "R G B", damit Tailwind Deckkraft ergaenzen kann.
+     Textfarben erreichen auf `surface` und `bg` mindestens 4,5:1; `label3` ist
+     nur fuer Dekoratives (Chevrons, Trennpunkte). */
+  :root {
+    color-scheme: light dark;
+    --c-bg: 242 242 247;
+    --c-surface: 255 255 255;
+    --c-fill: 118 118 128;
+    --c-label: 17 17 19;
+    --c-label2: 94 94 100;
+    --c-label3: 174 174 178;
+    --c-sep: 214 214 219;
+    --c-positive: 17 112 52;
+    --c-negative: 190 24 24;
+    --c-warning: 148 74 0;
+    --c-danger: 215 38 30;
+    --c-toast: 44 44 46;
+    --c-shared: 79 70 200;
+    --c-personal: 17 112 52;
+    --c-tint: var(--c-shared);
+    --c-on-tint: 255 255 255;
+    --tabbar-h: 3.5rem;
+  }
+
+  /* Die Welt bestimmt die Aktionsfarbe: Violett gemeinsam, Gruen privat. */
+  :root[data-area='personal'] { --c-tint: var(--c-personal); }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --c-bg: 0 0 0;
+      --c-surface: 28 28 30;
+      --c-fill: 120 120 128;
+      --c-label: 255 255 255;
+      --c-label2: 174 174 180;
+      --c-label3: 99 99 102;
+      --c-sep: 56 56 58;
+      --c-positive: 48 209 88;
+      --c-negative: 255 112 104;
+      --c-warning: 255 179 64;
+      --c-danger: 215 50 44;
+      --c-toast: 58 58 60;
+      --c-shared: 150 146 255;
+      --c-personal: 48 209 88;
+      --c-on-tint: 0 0 0;
+    }
+    /* Sheets liegen eine Ebene hoeher und sind deshalb etwas heller. */
+    .sheet-surface {
+      --c-bg: 28 28 30;
+      --c-surface: 44 44 46;
+      --c-sep: 68 68 71;
+    }
+  }
+
+  html {
+    font-size: 106.25%; /* 17px, die iOS-Body-Groesse */
+  }
+  /* Nur iOS/iPadOS: die Systemschrift uebernehmen, damit die in den
+     Einstellungen gewaehlte Textgroesse wirkt (Dynamic Type). */
+  @supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
+    html { font: -apple-system-body; }
+  }
+
   html,
   body,
   #root {
@@ -14,6 +76,7 @@
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
   }
 
   input,
@@ -23,31 +86,50 @@
     user-select: auto;
   }
 
-  html {
-    scrollbar-gutter: stable;
-  }
-
   body {
     margin: 0;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    background-color: #F5F5F2;
-    color: #111111;
+    background-color: rgb(var(--c-bg));
+    color: rgb(var(--c-label));
+    overscroll-behavior: none;
   }
 
-  /* iOS: kein Auto-Zoom beim Fokussieren von Inputs (maximum-scale=1 im Viewport hält das auch ab) */
-  @media (max-width: 640px) {
-    input,
-    select,
-    textarea {
-      font-size: 16px;
-    }
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-tint));
+    outline-offset: 2px;
+  }
+}
+
+/* iOS zoomt beim Fokussieren in Felder unter 16px hinein. Weil Zoomen
+   erlaubt bleibt, halten die Felder diese Mindestgroesse. */
+@media (pointer: coarse) {
+  input:not([class*='text-amount']):not([class*='text-title']),
+  select,
+  textarea {
+    font-size: max(1rem, 16px);
   }
 }
 
 @layer utilities {
-  .pb-safe {
-    padding-bottom: max(env(safe-area-inset-bottom), 8px);
+  .pt-safe { padding-top: env(safe-area-inset-top); }
+  .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+  .px-safe {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+
+  /* Vergroessert die Trefferflaeche auf mindestens 44x44, ohne das Aussehen
+     zu veraendern. */
+  .hit { position: relative; }
+  .hit::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
   }
 
   .scrollbar-none {
@@ -56,5 +138,13 @@
   }
   .scrollbar-none::-webkit-scrollbar {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

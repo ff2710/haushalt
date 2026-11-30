@@ -59,22 +59,22 @@ export default function DebtSheet({ open, onClose, debt }: Props) {
       note: note.trim(),
       active,
     }
-    if (debt) await updateDebt(debt.id, payload)
-    else await addDebt(payload)
+    const ok = debt ? await updateDebt(debt.id, payload) : await addDebt(payload)
     setBusy(false)
-    onClose()
+    // Bei einem Fehler bleibt das Sheet mit allen Eingaben offen.
+    if (ok) onClose()
   }
 
   const remove = async () => {
     if (!debt || busy) return
     setBusy(true)
-    await deleteDebt(debt.id)
+    const ok = await deleteDebt(debt.id)
     setBusy(false)
-    onClose()
+    if (ok) onClose()
   }
 
   const field =
-    'mt-1.5 w-full rounded-2xl bg-zinc-100 px-4 py-3 text-[15px] text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-400'
+    'mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none placeholder:text-label2/70 focus:ring-2 focus:ring-tint'
 
   const rest =
     initial !== null && paid !== null && !paidInvalid ? Math.max(0, initial - paid) : null
@@ -82,12 +82,12 @@ export default function DebtSheet({ open, onClose, debt }: Props) {
   return (
     <BottomSheet open={open} onClose={onClose}>
       <form onSubmit={submit} className="px-5 pt-2">
-        <h2 className="text-[17px] font-semibold tracking-[-0.3px] text-zinc-900">
+        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
           {debt ? 'Schuld bearbeiten' : 'Neue Schuld'}
         </h2>
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">Bei wem</label>
-        <input
+        <label className="mt-4 block text-footnote font-medium text-label2">Bei wem</label>
+        <input aria-label="Bei wem"
           autoFocus={!debt}
           value={creditor}
           onChange={(e) => setCreditor(e.target.value)}
@@ -95,10 +95,10 @@ export default function DebtSheet({ open, onClose, debt }: Props) {
           className={field}
         />
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">
+        <label className="mt-4 block text-footnote font-medium text-label2">
           Ursprünglicher Betrag
         </label>
-        <input
+        <input aria-label="Ursprünglicher Betrag"
           inputMode="decimal"
           value={initialRaw}
           onChange={(e) => setInitial(e.target.value)}
@@ -106,13 +106,13 @@ export default function DebtSheet({ open, onClose, debt }: Props) {
           className={field}
         />
         {initialInvalid && initialRaw.trim() !== '' && (
-          <p className="mt-1.5 text-[12px] text-red-500">Bitte einen Betrag über 0 eintragen.</p>
+          <p className="mt-1.5 text-caption text-negative">Bitte einen Betrag über 0 eintragen.</p>
         )}
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">
+        <label className="mt-4 block text-footnote font-medium text-label2">
           Davon schon getilgt
         </label>
-        <input
+        <input aria-label="Davon schon getilgt"
           inputMode="decimal"
           value={paidRaw}
           onChange={(e) => setPaid(e.target.value)}
@@ -120,23 +120,23 @@ export default function DebtSheet({ open, onClose, debt }: Props) {
           className={field}
         />
         {paidInvalid ? (
-          <p className="mt-1.5 text-[12px] text-red-500">
+          <p className="mt-1.5 text-caption text-negative">
             {paid === null
               ? 'Bitte eindeutig eingeben, z. B. 1.234,50'
               : 'Es lässt sich nicht mehr tilgen, als aufgenommen wurde.'}
           </p>
         ) : (
           rest !== null && (
-            <p className="mt-1.5 text-[12px] text-zinc-400">
+            <p className="mt-1.5 text-caption text-label2">
               Offen bleiben {formatMoney(rest)}.
             </p>
           )
         )}
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">
-          Rate je Monat <span className="text-zinc-400">(leer = was übrig bleibt)</span>
+        <label className="mt-4 block text-footnote font-medium text-label2">
+          Rate je Monat <span className="text-label2">(leer = was übrig bleibt)</span>
         </label>
-        <input
+        <input aria-label="Rate je Monat"
           inputMode="decimal"
           value={rateRaw}
           onChange={(e) => setRate(e.target.value)}
@@ -144,29 +144,29 @@ export default function DebtSheet({ open, onClose, debt }: Props) {
           className={field}
         />
         {rateInvalid && (
-          <p role="alert" className="mt-1.5 text-[12px] text-red-600">Bitte eindeutig eingeben, z. B. 1.234,50</p>
+          <p role="alert" className="mt-1.5 text-caption text-negative">Bitte eindeutig eingeben, z. B. 1.234,50</p>
         )}
 
-        <label className="mt-4 block text-[13px] font-medium text-zinc-500">
-          Notiz <span className="text-zinc-400">(optional)</span>
+        <label className="mt-4 block text-footnote font-medium text-label2">
+          Notiz <span className="text-label2">(optional)</span>
         </label>
-        <input
+        <input aria-label="Notiz"
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder="wofür, seit wann …"
           className={field}
         />
 
-        <label className="mt-4 flex items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3">
+        <label className="mt-4 flex items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3">
           <input
             type="checkbox"
             checked={active}
             onChange={(e) => setActive(e.target.checked)}
-            className="h-4 w-4 accent-brand-600"
+            className="h-4 w-4 accent-tint"
           />
-          <span className="text-[14px] text-zinc-700">
+          <span className="text-subhead text-label">
             Wird getilgt
-            <span className="block text-[12px] text-zinc-400">
+            <span className="block text-caption text-label2">
               Pausierte Schulden bleiben stehen, bekommen aber nichts aus der Kaskade
             </span>
           </span>
@@ -175,7 +175,7 @@ export default function DebtSheet({ open, onClose, debt }: Props) {
         <button
           type="submit"
           disabled={!valid || busy}
-          className="mt-5 w-full rounded-2xl bg-brand-600 py-3.5 text-[15px] font-semibold text-white transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
+          className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
         >
           {debt ? 'Speichern' : 'Anlegen'}
         </button>
@@ -185,7 +185,7 @@ export default function DebtSheet({ open, onClose, debt }: Props) {
             type="button"
             onClick={remove}
             disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[15px] font-medium text-red-500 transition-colors duration-150 active:bg-red-50 disabled:opacity-40"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-body font-medium text-negative transition-colors duration-150 active:bg-fill/15 disabled:opacity-40"
           >
             <TrashIcon size={16} />
             Schuld löschen

@@ -54,7 +54,7 @@ export default function PlanningGoals() {
 
   if (txError) {
     return (
-      <p className="px-1 text-[13px] leading-snug text-red-600">
+      <p className="px-1 text-footnote leading-snug text-negative">
         Die Umsätze konnten nicht vollständig geladen werden.
       </p>
     )
@@ -65,7 +65,7 @@ export default function PlanningGoals() {
       <section>
         <SectionHead title="50 / 30 / 20" />
         <div className={card}>
-          <p className="px-4 py-5 text-[13px] leading-snug text-zinc-500">
+          <p className="px-4 py-5 text-footnote leading-snug text-label2">
             Noch keine Kategorie einem Topf zugeordnet. Öffne unter „Kategorien" eine
             Hauptkategorie und wähle dort ihren Planungs-Topf — Fixkosten, Freizeit oder
             Sparen. Danach steht hier, wie dein Einkommen sich tatsächlich aufteilt.
@@ -83,7 +83,7 @@ export default function PlanningGoals() {
         <SectionHead title={`Diesen Monat — Ziel 50 / 30 / 20`} />
         <div className={`${card} p-4`}>
           {noIncome ? (
-            <p className="text-[13px] leading-snug text-zinc-500">
+            <p className="text-footnote leading-snug text-label2">
               Für diesen Monat sind noch keine Einnahmen erfasst. Die Anteile beziehen sich
               auf das Einkommen — ohne das gibt es nichts zu teilen.
             </p>
@@ -94,23 +94,23 @@ export default function PlanningGoals() {
                 return (
                   <li key={s.bucket}>
                     <div className="flex items-baseline justify-between gap-3">
-                      <span className="flex items-center gap-2 text-[14px] font-medium text-zinc-900">
+                      <span className="flex items-center gap-2 text-subhead font-medium text-label">
                         <span
                           className={'h-2.5 w-2.5 shrink-0 rounded-full ' + BUCKET_STYLE[s.bucket].dot}
                         />
                         {BUCKET_LABEL[s.bucket]}
                       </span>
-                      <span className="shrink-0 text-[14px] tabular-nums text-zinc-900">
+                      <span className="shrink-0 text-subhead tabular-nums text-label">
                         {s.share.toLocaleString('de-DE', { maximumFractionDigits: 1 })} %
-                        <span className="text-zinc-400"> von {s.target} %</span>
+                        <span className="text-label2"> von {s.target} %</span>
                       </span>
                     </div>
                     <div className="mt-1.5">
                       <Bar ratio={s.target > 0 ? s.share / s.target : 0} className={BUCKET_STYLE[s.bucket].bar} />
                     </div>
-                    <p className="mt-1 text-[12px] text-zinc-400">
+                    <p className="mt-1 text-caption text-label2">
                       {formatMoney(s.amount)} von {formatMoney(s.targetAmount)} ·{' '}
-                      <span className={over ? 'text-red-500' : 'text-emerald-600'}>
+                      <span className={over ? 'text-negative' : 'text-positive'}>
                         {over ? `${formatMoney(s.deltaAmount)} drüber` : `${formatMoney(-s.deltaAmount)} Luft`}
                       </span>
                     </p>
@@ -121,7 +121,7 @@ export default function PlanningGoals() {
           )}
 
           {current.totals.unassigned > 0 && (
-            <p className="mt-4 rounded-xl bg-zinc-50 px-3 py-2.5 text-[12px] leading-snug text-zinc-500">
+            <p className="mt-4 rounded-xl bg-fill/10 px-3 py-2.5 text-caption leading-snug text-label2">
               {formatMoney(current.totals.unassigned)} liegen in Kategorien ohne Topf und
               fehlen deshalb oben. Betroffen:{' '}
               {unassignedCats.map((c) => c.name).join(', ') || 'ohne Kategorie gebuchte Ausgaben'}.
@@ -143,12 +143,12 @@ export default function PlanningGoals() {
               })
               return (
                 <li key={month} className="flex items-center gap-3">
-                  <span className="w-14 shrink-0 text-[12px] tabular-nums text-zinc-400">{label}</span>
+                  <span className="w-14 shrink-0 text-caption tabular-nums text-label2">{label}</span>
                   {totals.income <= 0 ? (
-                    <span className="flex-1 text-[12px] text-zinc-300">keine Einnahmen</span>
+                    <span className="flex-1 text-caption text-label2">keine Einnahmen</span>
                   ) : (
                     <>
-                      <span className="flex h-3 flex-1 overflow-hidden rounded-full bg-zinc-100">
+                      <span className="flex h-3 flex-1 overflow-hidden rounded-full bg-fill/10">
                         {statuses.map((s) => (
                           <span
                             key={s.bucket}
@@ -158,7 +158,7 @@ export default function PlanningGoals() {
                           />
                         ))}
                       </span>
-                      <span className="w-24 shrink-0 text-right text-[11px] tabular-nums text-zinc-400">
+                      <span className="w-24 shrink-0 text-right text-caption2 tabular-nums text-label2">
                         {statuses.map((s) => Math.round(s.share)).join(' / ')}
                       </span>
                     </>
@@ -167,9 +167,9 @@ export default function PlanningGoals() {
               )
             })}
           </ul>
-          <div className="mt-3 flex flex-wrap gap-3 border-t border-zinc-100 pt-3">
+          <div className="mt-3 flex flex-wrap gap-3 border-t border-sep pt-3">
             {(Object.keys(BUCKET_LABEL) as Bucket[]).map((b) => (
-              <span key={b} className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+              <span key={b} className="flex items-center gap-1.5 text-caption2 text-label2">
                 <span className={'h-2 w-2 rounded-full ' + BUCKET_STYLE[b].dot} />
                 {BUCKET_LABEL[b]} {DEFAULT_TARGETS[b]} %
               </span>
