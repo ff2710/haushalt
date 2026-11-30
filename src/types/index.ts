@@ -321,6 +321,8 @@ export interface PfPlan {
   notes: string
   /** null = kein Kontostand eingetragen. */
   check_date: string | null
+  /** Zeitpunkt des Eintrags: was danach passiert ist, steckt nicht darin. */
+  checked_at: string | null
   check_accounts: PfCheckAccount[]
   /** Haken fuer Einnahmen des FOLGEMONATS, die schon da sind. Schluessel siehe
    *  earlyKey in lib/plan.ts. */
@@ -332,6 +334,8 @@ export interface PfPlan {
   close_carried: number | null
   close_pot_id: string | null
   close_pot_amount: number | null
+  /** Vorlagen, die bewusst nicht in diesem Plan stehen (ids). */
+  dismissed_sources: string[]
   created_at: string
 }
 
@@ -368,6 +372,7 @@ export interface PfPlanItem {
   settled: boolean | null
   /** Vorhaben erledigt. */
   done: boolean
+  done_at: string | null
   actual_amount: number | null
   /** Was beim Erledigen vom Spartopf abgezogen wurde; null = nichts. */
   pot_booked_amount: number | null

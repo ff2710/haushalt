@@ -27,7 +27,7 @@ interface PlanContextValue {
   reload: () => Promise<void>
 
   /** Legt dabei fehlende Lebensbereich-Kategorien an. */
-  savePlan: (month: string, drafts: PfPlanItemDraft[]) => Promise<boolean>
+  savePlan: (month: string, drafts: PfPlanItemDraft[], dismissed: string[]) => Promise<boolean>
   saveCheck: (planId: string, payload: planService.CheckPayload) => Promise<boolean>
   finishProject: (itemId: string, done: boolean, actual: number | null, bookPot: boolean) => Promise<boolean>
   saveClose: (planId: string, date: string, free: number, carried: number) => Promise<boolean>
@@ -121,7 +121,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   )
 
   const savePlan = useCallback(
-    async (month: string, drafts: PfPlanItemDraft[]) => {
+    async (month: string, drafts: PfPlanItemDraft[], dismissed: string[]) => {
       // Lebensbereiche sind Ausgaben-Hauptkategorien — fehlende jetzt anlegen.
       // Vorhandene gleichen Namens werden wiederverwendet.
       const mains = categories.filter((c) => c.type === 'expense' && !c.parent_id)
@@ -153,7 +153,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       const t = planTotals(resolved)
       const expense = Math.round((t.fixed + t.priorities + t.savings) * 100) / 100
       return write(
-        () => planService.savePlan(month, resolved, t.income, expense),
+        () => planService.savePlan(month, resolved, dismissed, t.income, expense),
         'Der Plan konnte nicht gespeichert werden.',
       )
     },

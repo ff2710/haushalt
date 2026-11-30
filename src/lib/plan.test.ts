@@ -4,7 +4,7 @@ import {
   areaState, canClose, carriedFrom, checkBalance, closeSummary, computeCheck, daysInMonth,
   earlyIncomes, isSettled, itemDate, netAmount, offerNextMonth, overrideFor, perDay, planTotals,
   plannedPerDay, proposeFirstPlan, proposeNextPlan, remainingDays, shiftMonth, START_AREAS,
-  suggestSettled, trackedByArea, type CheckInput, type Templates,
+  suggestSettled, trackedByArea, dismissedAfterEdit, fixedPaidByArea, type CheckInput, type Templates,
 } from './plan'
 import type {
   PfCategory, PfCheckAccount, PfFixedCost, PfPlanItem, PfPlanItemKind, PfRecurringIncome,
@@ -19,7 +19,7 @@ const item = (kind: PfPlanItemKind, amount: number, extra: Partial<PfPlanItem> =
   day: null, day_prev_month: false, group_name: '', one_off: false, category_id: null,
   parent_id: null, pot_id: null, pot_amount: null, planned_date: null,
   source_fixed_cost_id: null, source_income_id: null, source_estimate_id: null, source_amount: null,
-  settled: null, done: false, actual_amount: null, pot_booked_amount: null, position: n,
+  settled: null, done: false, done_at: null, actual_amount: null, pot_booked_amount: null, position: n,
   created_at: '2026-01-01T00:00:00Z', ...extra,
 })
 
@@ -288,7 +288,7 @@ describe('Vorschlag', () => {
   const same = () => templates({ estimates: [] })
 
   it('uebernimmt Anpassungen, aber keine erledigten Vorhaben und nichts Einmaliges', () => {
-    const plan = proposeNextPlan('2027-03', previous(), '2027-02', same(), newId)
+    const plan = proposeNextPlan('2027-03', previous(), [], same(), newId)
     expect(plan.map((i) => i.name).sort()).not.toContain('erledigt')
     expect(plan.some((i) => i.name === 'Nachzahlung')).toBe(false)
     expect(plan.find((i) => i.source_fixed_cost_id === 'fc')?.amount).toBe(480)
@@ -301,17 +301,115 @@ describe('Vorschlag', () => {
     expect(plan.every((i) => !('settled' in i) && !('done' in i))).toBe(true)
   })
   it('uebernimmt geaenderte, entfernte und neue Vorlagen', () => {
-    const raised = proposeNextPlan('2027-03', previous(), '2027-02', templates({ estimates: [], fixedCosts: [fc({ amount: 550 })] }), newId)
+    const raised = proposeNextPlan('2027-03', previous(), [], templates({ estimates: [], fixedCosts: [fc({ amount: 550 })] }), newId)
     expect(raised.find((i) => i.source_fixed_cost_id === 'fc')?.amount).toBe(550)
-    const gone = proposeNextPlan('2027-03', previous(), '2027-02', templates({ estimates: [], fixedCosts: [] }), newId)
+    const gone = proposeNextPlan('2027-03', previous(), [], templates({ estimates: [], fixedCosts: [] }), newId)
     expect(gone.some((i) => i.source_fixed_cost_id === 'fc')).toBe(false)
-    const added = proposeNextPlan('2027-03', previous(), '2027-02',
+    const added = proposeNextPlan('2027-03', previous(), [],
       templates({ estimates: [], fixedCosts: [fc(), fc({ id: 'neu', name: 'Strom', start_month: '2027-03' })] }), newId)
     expect(added.some((i) => i.name === 'Strom')).toBe(true)
   })
   it('bringt selbst Geloeschtes nicht zurueck', () => {
     const without = previous().filter((i) => i.source_fixed_cost_id !== 'fc')
-    const plan = proposeNextPlan('2027-03', without, '2027-02', same(), newId)
+    const plan = proposeNextPlan('2027-03', without, ['fc'], same(), newId)
     expect(plan.some((i) => i.source_fixed_cost_id === 'fc')).toBe(false)
   })
 })
+
+describe('Review-Faelle', () => {
+  const base = {
+    incomes: [] as PfRecurringIncome[], fixedCosts: [] as PfFixedCost[],
+    estimates: [] as PfVariableEstimate[], categories: [] as PfCategory[],
+  }
+  const fc = (o: Partial<PfFixedCost> = {}): PfFixedCost => ({
+    id: 'fc', owner_id: 'u', name: 'Vertrag', amount: 40, cadence: 'monthly', due_month: null,
+    start_month: null, amortize: true, category_id: null, active: true, created_at: '2027-03-10', ...o,
+  })
+  const asItems = (drafts: ReturnType<typeof proposeNextPlan>) =>
+    drafts.map((d) => item(d.kind, d.amount, d as Partial<PfPlanItem>))
+  /** Plant mehrere Monate in Folge, jeweils aus dem Ergebnis des Vormonats. */
+  const chain = (months: string[], t: (m: string) => Templates, start: PfPlanItem[] = []) => {
+    let prev = start
+    return months.map((m) => {
+      prev = asItems(proposeNextPlan(m, prev, [], t(m), newId))
+      return prev
+    })
+  }
+  const sources = (items: PfPlanItem[]) => items.map((i) => i.source_fixed_cost_id).filter(Boolean)
+
+  it('nimmt neu angelegte Vorlagen auf, auch wenn sie rueckwirkend zaehlen', () => {
+    const [april, mai] = chain(['2027-04', '2027-05'], () => ({ ...base, fixedCosts: [fc()] }))
+    expect(sources(april)).toEqual(['fc'])
+    expect(sources(mai)).toEqual(['fc'])
+  })
+  it('nimmt eine wieder aktivierte Vorlage zurueck', () => {
+    const [a, b, c] = chain(['2027-04', '2027-05', '2027-06'], (m) => ({
+      ...base, fixedCosts: [fc({ active: m !== '2027-05' })],
+    }))
+    expect([sources(a), sources(b), sources(c)]).toEqual([['fc'], [], ['fc']])
+  })
+  it('laesst nicht verteilte Quartalskosten nur im Faelligkeitsmonat auftauchen, ohne Dublette', () => {
+    const plans = chain(['2027-03', '2027-04', '2027-05', '2027-06', '2027-07'], () => ({
+      ...base, fixedCosts: [fc({ cadence: 'quarterly', due_month: '2027-03', amortize: false })],
+    }))
+    expect(plans.map((p) => sources(p).length)).toEqual([1, 0, 0, 1, 0])
+  })
+  it('merkt sich Entferntes und vergisst es beim Wiederaufnehmen', () => {
+    const t = { ...base, fixedCosts: [fc()] }
+    const proposed = proposeNextPlan('2027-04', [], [], t, newId)
+    const without = proposed.filter((d) => !d.source_fixed_cost_id)
+    const dismissed = dismissedAfterEdit(proposed, without, [])
+    expect(dismissed).toEqual(['fc'])
+    expect(proposeNextPlan('2027-05', asItems(without), dismissed, t, newId).some((d) => d.source_fixed_cost_id)).toBe(false)
+    expect(dismissedAfterEdit(without, proposed, dismissed)).toEqual([])
+  })
+  it('erzeugt aus einer Vorlage nach "nur dieser Monat" wieder einen Posten', () => {
+    const prev = [item('fixed', 99, { source_fixed_cost_id: 'fc', source_amount: 40, one_off: true })]
+    const next = proposeNextPlan('2027-04', prev, [], { ...base, fixedCosts: [fc()] }, newId)
+    expect(next.filter((d) => d.kind === 'fixed').map((d) => [d.amount, d.one_off])).toEqual([[40, false]])
+  })
+  it('behaelt offene Vorhaben eines einmaligen Bereichs', () => {
+    const prev = [item('area', 80, { id: 'b', one_off: true }), item('project', 200, { parent_id: 'b' })]
+    const next = proposeNextPlan('2027-04', prev, [], base, newId)
+    expect(next.find((d) => d.kind === 'area')?.amount).toBe(0)
+    expect(next.find((d) => d.kind === 'project')?.amount).toBe(200)
+  })
+  it('laesst gebuchte Fixkosten nicht zusaetzlich das Bereichsbudget verbrauchen', () => {
+    const cats = [{ id: 'h', parent_id: null }, { id: 'u', parent_id: 'h' }]
+    const items = [
+      item('area', 100, { category_id: 'h' }),
+      item('fixed', 30, { category_id: 'u', day: 1 }),
+    ]
+    const r = computeCheck({
+      month: '2027-03', items, date: '2027-03-05', accounts: [giro(1000)], early: [],
+      earlyOverrides: {}, tracked: new Map([['h', 30]]),
+      fixedPaid: fixedPaidByArea(items, cats, '2027-03', '2027-03-05'),
+    })
+    expect(r.free).toBe(900)
+  })
+  it('zaehlt ein Budget nicht doppelt, wenn Fixkosten in der Unterkategorie liegen', () => {
+    const c = (id: string, name: string, budget: number | null, parent: string | null = null): PfCategory => ({
+      id, owner_id: 'u', name, type: 'expense', color: '#000', parent_id: parent,
+      planning_bucket: null, monthly_budget: budget, warn_ratio: 0.8, created_at: '2026-01-01',
+    })
+    const plan = proposeFirstPlan('2027-03', {
+      ...base, fixedCosts: [fc({ category_id: 'miete' }), fc({ id: 'strom', category_id: 'hs' })],
+      categories: [c('w', 'Wohnen', 600), c('miete', 'Miete', null, 'w'), c('h', 'Haushalt', 30), c('hs', 'Strom', null, 'h')],
+    }, newId)
+    // "Wohnen" gehoert zu den Fixkosten und wird kein zweites Mal Bereich;
+    // beim Start-Bereich "Haushalt" ist das Budget schon aufgebraucht.
+    expect(plan.some((i) => i.kind === 'area' && i.category_id === 'w')).toBe(false)
+    expect(plan.find((i) => i.category_id === 'h')?.amount).toBe(0)
+  })
+  it('richtet das Gehalt fuer den Folgemonat nach der Vorlage, ueber den Jahreswechsel', () => {
+    const current = [{ ...item('income', 2000, { day: 28, day_prev_month: true, source_income_id: 'ri' }), source_amount: 2000 }]
+    const ri = (o: Partial<PfRecurringIncome>): PfRecurringIncome => ({
+      id: 'ri', owner_id: 'u', name: 'Gehalt', amount: 2000, start_month: '2026-01', end_month: null,
+      category_id: null, active: true, created_at: '2026-01-01', ...o,
+    })
+    expect(earlyIncomes('2026-12', current, null, [ri({})])[0].date).toBe('2026-12-28')
+    expect(earlyIncomes('2026-12', current, null, [ri({ end_month: '2026-12' })])).toEqual([])
+    expect(earlyIncomes('2026-12', current, null, [ri({ amount: 2100 })])[0].amount).toBe(2100)
+  })
+})
+

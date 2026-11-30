@@ -141,6 +141,7 @@ type EarlySource = Pick<
   'id' | 'kind' | 'name' | 'amount' | 'day' | 'day_prev_month' | 'source_income_id'
 >
 
+
 export interface EarlyIncome {
   key: string
   name: string
@@ -150,8 +151,8 @@ export interface EarlyIncome {
 }
 
 /** Bleibt gleich, egal ob der Folgemonat schon geplant ist. */
-export const earlyKey = (item: Pick<PfPlanItem, 'source_income_id' | 'name'>): string =>
-  item.source_income_id ?? `name:${item.name.trim().toLowerCase()}`
+export const earlyKey = (item: Pick<PfPlanItem, 'source_income_id' | 'name' | 'day'>): string =>
+  item.source_income_id ?? `name:${item.name.trim().toLowerCase()}:${item.day ?? 1}`
 
 /**
  * Einnahmen des Folgemonats, die noch im laufenden Monat eingehen. Gibt es den
@@ -160,10 +161,25 @@ export const earlyKey = (item: Pick<PfPlanItem, 'source_income_id' | 'name'>): s
  */
 export function earlyIncomes(
   month: string,
-  currentItems: (EarlySource & Pick<PfPlanItem, 'one_off'>)[],
+  currentItems: (EarlySource & Pick<PfPlanItem, 'one_off' | 'source_amount'>)[],
   nextItems: EarlySource[] | null,
+  templates: PfRecurringIncome[] = [],
 ): EarlyIncome[] {
-  const source: EarlySource[] = nextItems ?? currentItems.filter((i) => !i.one_off)
+  const next = shiftMonth(month, 1)
+  // Ohne Folgeplan gilt, was der Vorschlag fuer ihn ergaebe: eine beendete
+  // Vorlage faellt weg, eine geaenderte zaehlt mit neuem Betrag.
+  const fromCurrent = () =>
+    currentItems
+      .filter((i) => !i.one_off)
+      .flatMap((i) => {
+        const ri = templates.find((t) => t.id === i.source_income_id)
+        if (!ri) return [i]
+        const now = recurringAmountForMonth(ri, next)
+        if (now <= 0) return []
+        const changed = i.source_amount === null || cents(now) !== cents(i.source_amount)
+        return [changed ? { ...i, amount: now } : i]
+      })
+  const source: EarlySource[] = nextItems ?? fromCurrent()
   return source
     .filter((i) => i.kind === 'income' && i.day_prev_month)
     .map((i) => ({
@@ -219,12 +235,17 @@ export interface AreaState {
  */
 export function areaState(
   area: PfPlanItem, items: PfPlanItem[], tracked: number, date: string, month: string,
+  /** Abgehakte Fixkosten derselben Hauptkategorie (fixedPaidByArea). */
+  fixedPaid = 0,
 ): AreaState {
   const projects = items
     .filter((i) => i.kind === 'project' && i.parent_id === area.id)
     .sort((a, b) => a.position - b.position)
   const spentOnDone = sum(projects.filter((p) => p.done), (p) => cents(p.actual_amount ?? p.amount))
-  const onBudget = Math.max(0, cents(tracked) - spentOnDone)
+  // Was zu Fixkosten oder erledigten Vorhaben gehoert, darf den Bereichsbetrag
+  // nicht noch einmal mindern. Ohne Zuordnung Buchung -> Posten ist das im
+  // Zweifel zu vorsichtig (z. B. erledigt, aber nie gebucht) — nie zu rosig.
+  const onBudget = Math.max(0, cents(tracked) - spentOnDone - cents(fixedPaid))
   const openBudget = isSettled(area, month, date)
     ? 0
     : Math.max(0, cents(area.amount) - onBudget)
@@ -239,6 +260,24 @@ export function areaState(
     openProjects: euro(openProjects),
     open: euro(openBudget + openProjects),
   }
+}
+
+/** Abgehakte Fixkosten je Hauptkategorie — ihre Buchungen zaehlen zu den
+ *  Fixkosten, nicht zum Lebensbereich. */
+export function fixedPaidByArea(
+  items: PfPlanItem[],
+  categories: Pick<PfCategory, 'id' | 'parent_id'>[],
+  month: string,
+  date: string,
+): Map<string, number> {
+  const mainOf = mainCategoryResolver(categories)
+  const out = new Map<string, number>()
+  for (const i of items) {
+    if (i.kind !== 'fixed' || !isSettled(i, month, date)) continue
+    const main = mainOf(i.category_id)
+    if (main) out.set(main, (out.get(main) ?? 0) + cents(i.amount))
+  }
+  return new Map([...out].map(([id, c]) => [id, euro(c)]))
 }
 
 // ── Kontostand-Check ────────────────────────────────────────────────────────
@@ -258,6 +297,8 @@ export interface CheckInput {
   earlyOverrides: Record<string, boolean>
   /** trackedByArea(…, month, date) */
   tracked: Map<string, number>
+  /** fixedPaidByArea(…) */
+  fixedPaid?: Map<string, number>
   /** Monatsende: Nicht Ausgegebenes aus den Prioritaeten ist nicht mehr
    *  reserviert. */
   releasePriorities?: boolean
@@ -286,7 +327,13 @@ export function computeCheck(input: CheckInput): CheckResult {
     ? 0
     : sum(
         items.filter((i) => i.kind === 'area'),
-        (a) => cents(areaState(a, items, input.tracked.get(a.category_id ?? '') ?? 0, date, month).open),
+        (a) =>
+          cents(
+            areaState(
+              a, items, input.tracked.get(a.category_id ?? '') ?? 0, date, month,
+              input.fixedPaid?.get(a.category_id ?? '') ?? 0,
+            ).open,
+          ),
       )
 
   const balance = cents(checkBalance(input.accounts))
@@ -408,36 +455,63 @@ function estimateDraft(e: PfVariableEstimate, id: string) {
 
 const numbered = (items: PfPlanItemDraft[]) => items.map((i, position) => ({ ...i, position }))
 
-/** Der allererste Plan: aus Einnahmen, Fixkosten, Schaetzposten, Kategorien. */
-export function proposeFirstPlan(month: string, t: Templates, newId: NewId): PfPlanItemDraft[] {
-  const items: PfPlanItemDraft[] = []
+type SourceKey = 'source_income_id' | 'source_fixed_cost_id' | 'source_estimate_id'
+const SOURCE_KEYS: SourceKey[] = ['source_income_id', 'source_fixed_cost_id', 'source_estimate_id']
+
+export const sourceOf = (i: Pick<PfPlanItem, SourceKey>): string | null =>
+  i.source_income_id ?? i.source_fixed_cost_id ?? i.source_estimate_id
+
+/** Jede Vorlage, die in diesem Monat zaehlt, noch nicht vertreten ist und
+ *  nicht bewusst entfernt wurde. */
+function missingFromTemplates(
+  month: string, have: PfPlanItemDraft[], dismissed: Set<string>, t: Templates, newId: NewId,
+): PfPlanItemDraft[] {
+  const present = new Set(have.map(sourceOf).filter(Boolean))
+  const wanted = (id: string) => !present.has(id) && !dismissed.has(id)
+  const out: PfPlanItemDraft[] = []
   for (const ri of t.incomes) {
     const amount = recurringAmountForMonth(ri, month)
-    if (amount > 0) items.push(incomeDraft(ri, amount, newId()))
+    if (amount > 0 && wanted(ri.id)) out.push(incomeDraft(ri, amount, newId()))
   }
   for (const fc of t.fixedCosts) {
     const amount = contribution(fc, month)
-    if (amount > 0) items.push(fixedDraft(fc, amount, t.categories, newId()))
+    if (amount > 0 && wanted(fc.id)) out.push(fixedDraft(fc, amount, t.categories, newId()))
   }
   for (const e of t.estimates) {
-    if (Number(e.amount) > 0) items.push(estimateDraft(e, newId()))
+    if (Number(e.amount) > 0 && wanted(e.id)) out.push(estimateDraft(e, newId()))
   }
+  return out
+}
+
+/** Der allererste Plan: aus Einnahmen, Fixkosten, Schaetzposten, Kategorien. */
+export function proposeFirstPlan(month: string, t: Templates, newId: NewId): PfPlanItemDraft[] {
+  const items = missingFromTemplates(month, [], new Set(), t, newId)
+
+  // Steckt in einer Hauptkategorie schon etwas in den Fixkosten, darf ihr
+  // Budget das nicht noch einmal zaehlen.
+  const mainOf = mainCategoryResolver(t.categories)
+  const inFixed = new Map<string, number>()
+  for (const fc of t.fixedCosts) {
+    const main = mainOf(fc.category_id)
+    if (main) inFixed.set(main, (inFixed.get(main) ?? 0) + cents(contribution(fc, month)))
+  }
+  const budgetLeft = (c: PfCategory) =>
+    euro(Math.max(0, cents(c.monthly_budget) - (inFixed.get(c.id) ?? 0)))
 
   const mains = t.categories.filter((c) => c.type === 'expense' && !c.parent_id)
   const taken = new Set<string>()
   for (const name of START_AREAS) {
     const cat = mains.find((c) => c.name.trim().toLowerCase() === name.toLowerCase())
     if (cat) taken.add(cat.id)
-    items.push(draft(newId(), 'area', cat?.name ?? name, Number(cat?.monthly_budget ?? 0), {
+    items.push(draft(newId(), 'area', cat?.name ?? name, cat ? budgetLeft(cat) : 0, {
       category_id: cat?.id ?? null,
     }))
   }
   // Wer schon Budgets gepflegt hat, findet sie wieder — ausser die Kategorie
-  // steckt bereits in den Fixkosten, sonst zaehlte sie doppelt.
-  const inFixed = new Set(t.fixedCosts.map((f) => f.category_id))
+  // gehoert zu den Fixkosten.
   for (const c of mains) {
-    if (!taken.has(c.id) && !inFixed.has(c.id) && Number(c.monthly_budget) > 0) {
-      items.push(draft(newId(), 'area', c.name, Number(c.monthly_budget), { category_id: c.id }))
+    if (!taken.has(c.id) && !inFixed.get(c.id) && budgetLeft(c) > 0) {
+      items.push(draft(newId(), 'area', c.name, budgetLeft(c), { category_id: c.id }))
     }
   }
 
@@ -450,20 +524,21 @@ export function proposeFirstPlan(month: string, t: Templates, newId: NewId): PfP
  * Vorhaben und "nur dieser Monat". Vorlagen (Einnahmen, Fixkosten,
  * Schaetzposten) greifen nur, wo sich an ihnen selbst etwas geaendert hat:
  *  - Vorlage geaendert -> neuer Betrag, sonst bleibt die eigene Anpassung
- *  - Vorlage zaehlt in diesem Monat nicht (mehr) -> Posten faellt weg
- *  - Vorlage zaehlt neu -> Posten kommt dazu (selbst Geloeschtes bleibt weg)
+ *  - Vorlage zaehlt in diesem Monat nicht oder gibt es nicht mehr -> faellt weg
+ *  - Vorlage zaehlt und fehlt -> kommt dazu, ausser sie wurde bewusst aus
+ *    einem Plan entfernt (`dismissed`, siehe dismissedAfterEdit)
  */
 export function proposeNextPlan(
-  month: string, previous: PfPlanItem[], previousMonth: string, t: Templates, newId: NewId,
+  month: string, previous: PfPlanItem[], dismissed: string[], t: Templates, newId: NewId,
 ): PfPlanItemDraft[] {
-  const masterAmount = (i: PfPlanItem, m: string): number | null => {
+  const masterAmount = (i: PfPlanItem): number | null => {
     if (i.source_income_id) {
       const ri = t.incomes.find((x) => x.id === i.source_income_id)
-      return ri ? recurringAmountForMonth(ri, m) : 0
+      return ri ? recurringAmountForMonth(ri, month) : 0
     }
     if (i.source_fixed_cost_id) {
       const fc = t.fixedCosts.find((x) => x.id === i.source_fixed_cost_id)
-      return fc ? contribution(fc, m) : 0
+      return fc ? contribution(fc, month) : 0
     }
     if (i.source_estimate_id) {
       return Number(t.estimates.find((x) => x.id === i.source_estimate_id)?.amount ?? 0)
@@ -472,14 +547,19 @@ export function proposeNextPlan(
   }
 
   const sorted = [...previous].sort((a, b) => a.position - b.position)
+  const openProjects = sorted.filter((p) => p.kind === 'project' && !p.done && !p.one_off)
   const idMap = new Map<string, string>()
   const items: PfPlanItemDraft[] = []
 
   for (const old of sorted) {
-    if (old.kind === 'project' || old.one_off) continue
-    let amount = Number(old.amount)
+    if (old.kind === 'project') continue
+    // Ein einmaliger Bereich mit offenen Vorhaben bleibt als Huelle bestehen,
+    // sonst verschwaenden die Vorhaben still.
+    const shell = old.kind === 'area' && old.one_off && openProjects.some((p) => p.parent_id === old.id)
+    if (old.one_off && !shell) continue
+    let amount = shell ? 0 : Number(old.amount)
     let sourceAmount = old.source_amount === null ? null : Number(old.source_amount)
-    const master = masterAmount(old, month)
+    const master = masterAmount(old)
     if (master !== null) {
       if (master <= 0) continue
       if (sourceAmount === null || cents(master) !== cents(sourceAmount)) amount = master
@@ -487,40 +567,38 @@ export function proposeNextPlan(
     }
     const id = newId()
     idMap.set(old.id, id)
-    items.push({ ...toDraft(old), id, amount, source_amount: sourceAmount })
+    items.push({ ...toDraft(old), id, amount, source_amount: sourceAmount, one_off: shell ? false : old.one_off })
   }
 
   // Offene Vorhaben wandern mit.
-  for (const p of sorted) {
-    if (p.kind !== 'project' || p.done) continue
+  for (const p of openProjects) {
     const parent = idMap.get(p.parent_id ?? '')
     if (!parent) continue
     const stale = p.planned_date !== null && p.planned_date < firstDay(month)
     items.push({ ...toDraft(p), id: newId(), parent_id: parent, planned_date: stale ? null : p.planned_date })
   }
 
-  // Neu hinzugekommene Vorlagen.
-  const has = (key: 'source_income_id' | 'source_fixed_cost_id' | 'source_estimate_id', id: string) =>
-    previous.some((i) => i[key] === id)
-  for (const ri of t.incomes) {
-    const amount = recurringAmountForMonth(ri, month)
-    if (amount > 0 && !has('source_income_id', ri.id) && recurringAmountForMonth(ri, previousMonth) <= 0)
-      items.push(incomeDraft(ri, amount, newId()))
-  }
-  for (const fc of t.fixedCosts) {
-    const amount = contribution(fc, month)
-    if (amount > 0 && !has('source_fixed_cost_id', fc.id) && contribution(fc, previousMonth) <= 0)
-      items.push(fixedDraft(fc, amount, t.categories, newId()))
-  }
-  const previousCreated = previous.reduce((min, i) => (i.created_at < min ? i.created_at : min), '9999')
-  for (const e of t.estimates) {
-    if (Number(e.amount) > 0 && !has('source_estimate_id', e.id) && e.created_at > previousCreated)
-      items.push(estimateDraft(e, newId()))
-  }
+  items.push(...missingFromTemplates(month, items, new Set(dismissed), t, newId))
 
   if (!items.some((i) => i.kind === 'saving'))
     items.push(draft(newId(), 'saving', SAVING_NAME, 0, { day: 1 }))
   return numbered(items)
+}
+
+/**
+ * Welche Vorlagen bewusst nicht im Plan sind: die bisherigen, plus alles, was
+ * beim Bearbeiten entfernt wurde. Wieder Aufgenommenes faellt heraus.
+ */
+export function dismissedAfterEdit(
+  before: PfPlanItemDraft[], after: PfPlanItemDraft[], dismissed: string[],
+): string[] {
+  const kept = new Set(after.flatMap((i) => SOURCE_KEYS.map((k) => i[k])).filter(Boolean))
+  const all = new Set(dismissed)
+  for (const i of before) {
+    const id = sourceOf(i)
+    if (id) all.add(id)
+  }
+  return [...all].filter((id) => !kept.has(id)).sort()
 }
 
 /** Nur die planbaren Felder eines gespeicherten Postens. */

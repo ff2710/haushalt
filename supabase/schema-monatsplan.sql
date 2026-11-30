@@ -22,12 +22,6 @@ create unique index if not exists pf_pots_owner_id_key
   on public.pf_pots(owner_id, id);
 create unique index if not exists pf_monthly_plan_owner_id_key
   on public.pf_monthly_plan(owner_id, id);
-create unique index if not exists pf_fixed_costs_owner_id_key
-  on public.pf_fixed_costs(owner_id, id);
-create unique index if not exists pf_recurring_income_owner_id_key
-  on public.pf_recurring_income(owner_id, id);
-create unique index if not exists pf_variable_estimates_owner_id_key
-  on public.pf_variable_estimates(owner_id, id);
 
 -- ---------------------------------------------------------------------------
 -- 1. pf_monthly_plan: Kontostand-Check und Monatsabschluss
@@ -36,10 +30,15 @@ create unique index if not exists pf_variable_estimates_owner_id_key
 --    Folgemonats. close_free und close_carried duerfen negativ sein.
 -- ---------------------------------------------------------------------------
 alter table public.pf_monthly_plan add column if not exists check_date date;
+-- Zeitpunkt des Eintrags: was danach passiert, steckt noch nicht darin.
+alter table public.pf_monthly_plan add column if not exists checked_at timestamptz;
 alter table public.pf_monthly_plan
   add column if not exists check_accounts jsonb not null default '[]'::jsonb;
 alter table public.pf_monthly_plan
   add column if not exists check_early jsonb not null default '{}'::jsonb;
+-- Vorlagen, die bewusst nicht in diesem Plan stehen.
+alter table public.pf_monthly_plan
+  add column if not exists dismissed_sources jsonb not null default '[]'::jsonb;
 alter table public.pf_monthly_plan add column if not exists close_date date;
 alter table public.pf_monthly_plan add column if not exists close_free numeric(12,2);
 alter table public.pf_monthly_plan add column if not exists close_carried numeric(12,2);
@@ -51,6 +50,7 @@ begin
   alter table public.pf_monthly_plan
     add constraint pf_monthly_plan_check_shape check (
       jsonb_typeof(check_accounts) = 'array' and jsonb_typeof(check_early) = 'object'
+      and jsonb_typeof(dismissed_sources) = 'array'
     );
 exception when duplicate_object then null;
 end $$;
@@ -100,6 +100,7 @@ create table if not exists public.pf_plan_items (
   source_amount        numeric(12,2),
   settled              boolean,
   done                 boolean not null default false,
+  done_at              timestamptz,
   actual_amount        numeric(12,2) check (actual_amount is null or actual_amount >= 0),
   -- Was beim Erledigen tatsaechlich vom Spartopf abgezogen wurde.
   pot_booked_amount    numeric(12,2) check (pot_booked_amount is null or pot_booked_amount > 0),
@@ -149,29 +150,15 @@ begin
 exception when duplicate_object then null;
 end $$;
 
-do $$
-begin
-  alter table public.pf_plan_items add constraint pf_plan_items_fixed_cost_fk
-    foreign key (owner_id, source_fixed_cost_id)
-    references public.pf_fixed_costs(owner_id, id) on delete set null (source_fixed_cost_id);
-exception when duplicate_object then null;
-end $$;
+-- source_*_id sind bewusst KEINE Fremdschluessel: sie merken nur, aus welcher
+-- Vorlage ein Posten entstand. Wird die Vorlage geloescht, muss die id stehen
+-- bleiben — sonst liefe der Posten als selbst angelegter ewig weiter.
 
-do $$
-begin
-  alter table public.pf_plan_items add constraint pf_plan_items_income_fk
-    foreign key (owner_id, source_income_id)
-    references public.pf_recurring_income(owner_id, id) on delete set null (source_income_id);
-exception when duplicate_object then null;
-end $$;
-
-do $$
-begin
-  alter table public.pf_plan_items add constraint pf_plan_items_estimate_fk
-    foreign key (owner_id, source_estimate_id)
-    references public.pf_variable_estimates(owner_id, id) on delete set null (source_estimate_id);
-exception when duplicate_object then null;
-end $$;
+-- Je Plan und Kategorie hoechstens ein Lebensbereich: zwei wuerden dieselbe
+-- Buchung doppelt gegen den Plan rechnen.
+create unique index if not exists pf_plan_items_one_area_per_category
+  on public.pf_plan_items(owner_id, plan_id, category_id)
+  where kind = 'area' and category_id is not null;
 
 alter table public.pf_plan_items enable row level security;
 drop policy if exists "owner_only" on public.pf_plan_items;
@@ -195,7 +182,8 @@ alter table public.pf_plan_items replica identity full;
 
 -- Plan eines Monats speichern. Haken und Erledigt-Zustand bleiben erhalten.
 create or replace function public.pf_save_plan(
-  p_month text, p_items jsonb, p_planned_income numeric, p_planned_expense numeric
+  p_month text, p_items jsonb, p_dismissed jsonb,
+  p_planned_income numeric, p_planned_expense numeric
 ) returns uuid
 language plpgsql security invoker set search_path = public
 as $$
@@ -206,10 +194,11 @@ begin
     raise exception 'p_items muss eine Liste sein' using errcode = 'invalid_parameter_value';
   end if;
 
-  insert into public.pf_monthly_plan (year_month, planned_income, planned_expense)
-  values (p_month, p_planned_income, p_planned_expense)
+  insert into public.pf_monthly_plan (year_month, planned_income, planned_expense, dismissed_sources)
+  values (p_month, p_planned_income, p_planned_expense, p_dismissed)
   on conflict (owner_id, year_month) do update
-    set planned_income = excluded.planned_income,
+    set dismissed_sources = excluded.dismissed_sources,
+        planned_income = excluded.planned_income,
         planned_expense = excluded.planned_expense
   returning id into v_plan;
 
@@ -289,6 +278,7 @@ begin
 
   update public.pf_plan_items
      set done = p_done,
+         done_at = case when p_done then now() end,
          actual_amount = case when p_done then coalesce(p_actual, v_item.amount) end,
          pot_booked_amount = v_book
    where id = p_item;
@@ -306,7 +296,8 @@ declare
   v_row record;
 begin
   update public.pf_monthly_plan
-     set check_date = p_date, check_accounts = p_accounts, check_early = p_early
+     set check_date = p_date, checked_at = now(),
+         check_accounts = p_accounts, check_early = p_early
    where id = p_plan;
   if not found then
     raise exception 'Plan nicht gefunden' using errcode = 'no_data_found';
@@ -377,12 +368,12 @@ begin
    where id = p_plan;
 end $$;
 
-revoke execute on function public.pf_save_plan(text, jsonb, numeric, numeric) from public, anon;
+revoke execute on function public.pf_save_plan(text, jsonb, jsonb, numeric, numeric) from public, anon;
 revoke execute on function public.pf_finish_project(uuid, boolean, numeric, boolean) from public, anon;
 revoke execute on function public.pf_save_check(uuid, date, jsonb, jsonb, jsonb, jsonb) from public, anon;
 revoke execute on function public.pf_book_close(uuid, uuid, numeric) from public, anon;
 revoke execute on function public.pf_undo_close(uuid, boolean) from public, anon;
-grant execute on function public.pf_save_plan(text, jsonb, numeric, numeric) to authenticated;
+grant execute on function public.pf_save_plan(text, jsonb, jsonb, numeric, numeric) to authenticated;
 grant execute on function public.pf_finish_project(uuid, boolean, numeric, boolean) to authenticated;
 grant execute on function public.pf_save_check(uuid, date, jsonb, jsonb, jsonb, jsonb) to authenticated;
 grant execute on function public.pf_book_close(uuid, uuid, numeric) to authenticated;
