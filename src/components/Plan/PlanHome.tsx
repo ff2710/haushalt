@@ -24,6 +24,7 @@ import { SkeletonBlock } from '../ui/Skeleton'
 import { CalendarIcon, ChevronRightIcon } from '../ui/Icon'
 import AreaSheet from './AreaSheet'
 import PlanEditor from './PlanEditor'
+import CheckSheet from './CheckSheet'
 
 export default function PlanHome() {
   const { loading, status, reload, plans } = usePlan()
@@ -34,6 +35,7 @@ export default function PlanHome() {
   const [areaId, setAreaId] = useState<string | null>(null)
   const [planner, setPlanner] = useState<{ month: string; areaId?: string } | null>(null)
   const view = usePlanMonth(month)
+  const [checking, setChecking] = useState(false)
 
   const next = shiftMonth(current, 1)
   const hasPlan = (m: string) => plans.some((p) => p.year_month === m)
@@ -101,6 +103,7 @@ export default function PlanHome() {
         today={today}
         offerNext={month === current && offerNextMonth(today, hasPlan(next))}
         onArea={setAreaId}
+        onCheck={month === current ? () => setChecking(true) : undefined}
         onPlanNext={() => openPlanner(next)}
         onEdit={() => openPlanner(month)}
       />
@@ -138,6 +141,10 @@ export default function PlanHome() {
         )}
       </SheetHost>
 
+      <SheetHost open={checking && view.plan !== null}>
+        {view.plan && <CheckSheet view={view} mode="check" onClose={() => setChecking(false)} />}
+      </SheetHost>
+
       <SheetHost open={planner !== null}>
         {planner && (
           <PlanEditor
@@ -154,16 +161,18 @@ export default function PlanHome() {
 }
 
 function Overview({
-  view, today, offerNext, onArea, onPlanNext, onEdit,
+  view, today, offerNext, onArea, onCheck, onPlanNext, onEdit,
 }: {
   view: MonthView
   today: string
   offerNext: boolean
   onArea: (id: string) => void
+  /** Nur im laufenden Monat. */
+  onCheck?: () => void
   onPlanNext: () => void
   onEdit: () => void
 }) {
-  const { month, totals } = view
+  const { month, totals, check, plan } = view
   const { txError, categories } = usePersonal()
   const over = totals.buffer < 0
 
@@ -191,6 +200,36 @@ function Overview({
             ? `Der Plan liegt ${formatMoney(-totals.buffer)} im Minus.`
             : `${formatMoney(totals.buffer)} Puffer für ${daysInMonth(month)} Tage`}
         </p>
+
+        {/* Nur mit Kontostand. Ohne Eintrag steht hier nichts ausser dem Knopf. */}
+        {onCheck && check && plan?.check_date && (
+          <div className="mt-4 border-t border-sep pt-4">
+            {txError ? (
+              <p className="text-footnote text-negative">
+                Die Umsätze sind nicht vollständig geladen, deshalb fehlt der aktuelle Tageswert.
+              </p>
+            ) : (
+              <>
+                <p className="text-subhead text-label2">Kontostand {signedMoney(check.balance)}</p>
+                <p className={`mt-0.5 text-title2 font-bold tabular-nums ${check.free < 0 ? 'text-negative' : 'text-positive'}`}>
+                  noch {signedMoney(check.perDay ?? 0)} pro Tag
+                </p>
+                <p className="mt-0.5 text-footnote text-label2">
+                  {signedMoney(check.free)} frei für {plural(check.daysLeft, 'Tag', 'Tage')} · aktualisiert am {dayText(plan.check_date)}
+                </p>
+              </>
+            )}
+          </div>
+        )}
+        {onCheck && (
+          <button
+            type="button"
+            onClick={onCheck}
+            className="mt-4 min-h-[44px] w-full rounded-xl bg-tint/10 text-body font-semibold text-tint active:opacity-70"
+          >
+            {check ? 'Kontostand aktualisieren' : 'Kontostand eintragen'}
+          </button>
+        )}
       </section>
 
       {offerNext && (
