@@ -52,7 +52,7 @@ interface AppContextValue {
   addCategory:    (name: string) => Promise<Category | null>
   deleteCategory: (id: string) => Promise<void>
 
-  addItem:      (data: Partial<ShoppingItem> & { name: string }) => Promise<void>
+  addItem:      (data: Partial<ShoppingItem> & { name: string }) => Promise<boolean>
   updateItem:   (id: string, patch: Partial<ShoppingItem>) => Promise<void>
   deleteItem:   (id: string) => Promise<void>
   reorderItems: (ordered: ShoppingItem[]) => Promise<void>
@@ -298,6 +298,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }
 
   // ----- Einkaufsartikel -----
+  // true = gespeichert. Das Formular bestätigt nur dann und stellt sonst die Eingabe wieder her.
   const addItem = async (data: Partial<ShoppingItem> & { name: string }) => {
     const position = (items.at(-1)?.position ?? 0) + 1
     const payload = {
@@ -310,8 +311,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       position,
     }
     const { data: row, error } = await shoppingService.addShoppingItem(payload)
-    if (error) { dbErr('Artikel konnte nicht hinzugefügt werden.'); return }
+    if (error) { dbErr(`„${data.name}“ konnte nicht hinzugefügt werden.`); return false }
     if (row) setItems((a) => upsert(a, row as ShoppingItem).sort(byPosition))
+    return true
   }
 
   const updateItem = async (id: string, patch: Partial<ShoppingItem>) => {

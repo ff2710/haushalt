@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useApp } from '../../context/AppContext'
 import { PlusIcon } from '../ui/Icon'
@@ -21,10 +21,22 @@ export default function AddItemForm({
   const [newGroupName, setNewGroupName] = useState('')
   const [groupError, setGroupError]   = useState('')
   const [busy, setBusy]               = useState(false)
+  const [justAdded, setJustAdded]     = useState(false)
 
   const nameRef        = useRef<HTMLInputElement>(null)
   const newStoreRef    = useRef<HTMLInputElement>(null)
   const newCategoryRef = useRef<HTMLInputElement>(null)
+  // Doppel-Sperre. Als Ref, weil sie sofort greifen muss; `busy` ist nur fürs UI.
+  const busyRef        = useRef(false)
+  // Zählt beim Schließen hoch: eine späte Antwort darf ein inzwischen neu
+  // geöffnetes Sheet weder befüllen noch schließen.
+  const sessionRef     = useRef(0)
+  const flashTimer     = useRef<ReturnType<typeof setTimeout>>()
+  // Return während eines laufenden Speicherns: vorgemerkt statt verschluckt.
+  const queuedRef      = useRef(false)
+  // Aktueller Stand der Felder, lesbar auch nach einem await.
+  const draftRef       = useRef({ name, quantity, unit, categoryId })
+  draftRef.current     = { name, quantity, unit, categoryId }
 
   useEffect(() => {
     if (open) {
@@ -38,28 +50,92 @@ export default function AddItemForm({
       setName(''); setQuantity(''); setUnit('')
       setStoreId(''); setCategoryId('')
       setAddingFor(null); setNewGroupName(''); setGroupError('')
-      setBusy(false)
+      setBusy(false); setJustAdded(false)
+      busyRef.current = false
+      queuedRef.current = false
+      sessionRef.current += 1
+      clearTimeout(flashTimer.current)
     }
   }, [open])
 
-  // Ein Artikel pro Öffnung: nach dem Anlegen schliesst das Sheet, statt
-  // Felder zurückzusetzen und offen zu bleiben. Wer mehrere Artikel braucht,
-  // öffnet das Sheet erneut — dafür verdeckt die Tastatur nie wieder den
-  // Hinzufügen-Button, der jetzt oben bündig mit dem Drag-Handle sitzt.
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
+  useEffect(() => () => clearTimeout(flashTimer.current), [])
+
+  // Das Sheet bleibt nach dem Anlegen offen (wie Apple Erinnerungen), weil wir
+  // meist mehrere Artikel am Stück eintragen. Das dreht das automatische
+  // Schließen aus 925bce5 zurück. Dessen Grund bleibt gelöst: der Knopf sitzt
+  // weiter oben und nicht unten hinter der Tastatur.
+  //
+  // iOS-Fokus: Safari öffnet die Tastatur oft nicht, wenn focus() erst nach
+  // einem await kommt. Der Return-Weg braucht das nicht: preventDefault auf
+  // Enter, kein blur(), und das Namensfeld wird nie disabled, readOnly oder neu
+  // gemountet (auch nicht während busy). Auf diesem Weg gibt der Code den Fokus
+  // also nie ab. Ob iOS die Tastatur wirklich oben lässt, zeigt nur das Gerät.
+  const add = async ({ keepOpen }: { keepOpen: boolean }) => {
     const trimmed = name.trim()
-    if (!trimmed || busy) return
+    if (!trimmed || busyRef.current) return
+    busyRef.current = true
     setBusy(true)
-    await addItem({
+    setJustAdded(false)
+    clearTimeout(flashTimer.current)
+    const session = sessionRef.current
+
+    // Vor dem await leeren: wer schon den nächsten Artikel tippt, soll ihn
+    // nicht durch die Server-Antwort verlieren. Der Laden bleibt gesetzt.
+    if (keepOpen) {
+      setName(''); setQuantity(''); setUnit(''); setCategoryId('')
+    }
+
+    const ok = await addItem({
       name:        trimmed,
       quantity:    quantity.trim() || null,
       unit:        unit || null,
       store_id:    storeId    || null,
       category_id: categoryId || null,
     })
+    if (session !== sessionRef.current) return
+    busyRef.current = false
     setBusy(false)
-    onClose()
+
+    const now = draftRef.current
+    if (!ok) {
+      queuedRef.current = false
+      // Eingabe nur als Ganzes zurückholen, und nur in ein unberührtes Formular.
+      // Sonst mischen sich alter und neuer Artikel; der Toast nennt den Namen.
+      if (keepOpen && !now.name && !now.quantity && !now.unit && !now.categoryId) {
+        setName(name); setQuantity(quantity); setUnit(unit); setCategoryId(categoryId)
+      }
+      return
+    }
+    // „Fertig“ schließt nicht, wenn inzwischen etwas anderes im Namensfeld steht.
+    if (!keepOpen && (!now.name.trim() || now.name === name)) { onClose(); return }
+    setJustAdded(true)
+    flashTimer.current = setTimeout(() => setJustAdded(false), 1200)
+  }
+
+  // Vorgemerktes Return nachholen. Als Effekt, damit add() die Felder und die
+  // Artikelliste (für `position`) aus dem neuen Render sieht.
+  useEffect(() => {
+    if (busy || !queuedRef.current) return
+    queuedRef.current = false
+    void add({ keepOpen: true })
+  }, [busy])
+
+  // „Fertig“: einen noch dastehenden Namen anlegen, dann schließen.
+  const finish = () => {
+    if (name.trim()) void add({ keepOpen: false })
+    else onClose()
+  }
+
+  // Return in Name oder Menge (Hardware-Tastatur): anlegen und offen bleiben.
+  // focus() läuft synchron im Tastendruck, also vor jedem await. Im Namensfeld
+  // ändert es nichts, aus der Menge springt es zurück zum Namen.
+  const handleReturn = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    if (!name.trim()) return
+    nameRef.current?.focus()
+    if (busyRef.current) { queuedRef.current = true; return }
+    void add({ keepOpen: true })
   }
 
   const startAddNew = (for_: 'store' | 'category') => {
@@ -142,18 +218,37 @@ export default function AddItemForm({
 
   return (
     <BottomSheet open={open} onClose={onClose}>
-      <form onSubmit={(e) => void submit(e)} className="flex flex-col">
+      {/* Bewusst ohne Submit-Knopf: angelegt wird nur über Return oder „Fertig“.
+          So können die Eingaben für neue Läden/Kategorien nichts absenden. */}
+      <form onSubmit={(e) => e.preventDefault()} className="flex flex-col">
 
-              {/* Hinzufügen-Button oben rechts, bündig mit dem Drag-Handle — nie
-                  von der Tastatur verdeckt, anders als ein Button am unteren
-                  Rand. Schliessen geht ab jetzt nur noch über Runterziehen
-                  oder Tippen daneben (beides schon in BottomSheet). */}
+              {/* Bestätigung oben links; absolut, damit nichts verspringt */}
+              <div role="status" className="pointer-events-none absolute left-5 top-4">
+                <AnimatePresence>
+                  {justAdded && (
+                    <motion.span
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.15 }}
+                      className="block text-[13px] font-semibold text-emerald-600"
+                    >
+                      ✓ Hinzugefügt
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* „Fertig“ oben rechts, bündig mit dem Drag-Handle — nie von der
+                  Tastatur verdeckt, anders als ein Knopf am unteren Rand.
+                  Runterziehen und Tippen daneben schließen ohne Anlegen. */}
               <button
-                type="submit"
-                disabled={busy || !name.trim()}
+                type="button"
+                onClick={finish}
+                disabled={busy && !!name.trim()}
                 className="absolute right-5 top-4 text-[15px] font-semibold text-brand-600 transition-opacity duration-150 disabled:opacity-30"
               >
-                {busy ? 'Hinzufügen…' : 'Hinzufügen'}
+                Fertig
               </button>
 
               {/* Artikelname — groß und zentriert */}
@@ -161,8 +256,9 @@ export default function AddItemForm({
                 <input
                   ref={nameRef}
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void submit(e as unknown as FormEvent) } }}
+                  onChange={(e) => { queuedRef.current = false; setName(e.target.value) }}
+                  onKeyDown={handleReturn}
+                  enterKeyHint="enter"
                   placeholder="Was wird gebraucht?"
                   className="w-full bg-transparent text-center text-[22px] font-semibold tracking-tight text-zinc-900 placeholder:text-zinc-300 focus:outline-none"
                 />
@@ -177,6 +273,7 @@ export default function AddItemForm({
                   <input
                     value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}
+                    onKeyDown={handleReturn}
                     placeholder="Menge"
                     inputMode="decimal"
                     className="w-24 shrink-0 rounded-xl bg-zinc-50 px-3.5 py-2.5 text-[15px] text-zinc-900 ring-1 ring-black/[0.08] placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-[box-shadow] duration-150"
