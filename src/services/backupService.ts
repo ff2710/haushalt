@@ -1,5 +1,7 @@
 import { supabase } from '../lib/supabase'
-import { ALL_TABLES, buildBackup, type BackupFile } from '../lib/backup'
+import {
+  ALL_TABLES, TABLES_PENDING_MIGRATION, buildBackup, isMissingSchema, type BackupFile,
+} from '../lib/backup'
 
 // Holt den kompletten Bestand fuer den Export.
 //
@@ -47,7 +49,12 @@ async function fetchTable(table: string): Promise<TableResult> {
       .order('id', { ascending: true })
       .range(from, from + PAGE_SIZE - 1)
 
-    if (error) return { table, rows: [], error: error.message }
+    if (error) {
+      if (TABLES_PENDING_MIGRATION.includes(table) && isMissingSchema(error.code)) {
+        return { table, rows: [], error: null }
+      }
+      return { table, rows: [], error: error.message }
+    }
     if (expected === null) expected = count ?? null
 
     const batch = data ?? []

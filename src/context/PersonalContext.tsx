@@ -71,6 +71,8 @@ const currentMonth = (): string => todayISO().slice(0, 7)
 
 interface PersonalContextValue {
   loading:      boolean
+  /** Stilles Nachladen, z. B. nachdem Datenbankfunktionen Toepfe geaendert haben. */
+  reload:       () => Promise<void>
   accounts:     PfAccount[]
   /** Optionale Orte eines Bargeld-Kontos; leer = ein einzelner Bestand. */
   cashLocations: PfCashLocation[]
@@ -756,7 +758,10 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     [transactions],
   )
 
+  const reload = useCallback(() => loadAll(true), [loadAll])
+
   const value: PersonalContextValue = {
+    reload,
     txError,
     loading,
     accounts,

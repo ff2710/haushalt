@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ComponentType, type ReactNode } 
 import { useAuth } from './context/AuthContext'
 import { AppProvider } from './context/AppContext'
 import { PersonalProvider } from './context/PersonalContext'
+import { PlanProvider } from './context/PlanContext'
 import Login from './components/Auth/Login'
 import Onboarding from './components/Auth/Onboarding'
 import ResetPassword from './components/Auth/ResetPassword'
@@ -133,7 +134,9 @@ export default function App() {
   else {
     screen = (
       <AppProvider>
-        <PersonalProvider>{!profile ? <Onboarding /> : <Shell />}</PersonalProvider>
+        <PersonalProvider>
+          <PlanProvider>{!profile ? <Onboarding /> : <Shell />}</PlanProvider>
+        </PersonalProvider>
       </AppProvider>
     )
   }

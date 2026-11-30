@@ -369,8 +369,8 @@ export interface PfPlanItem {
   /** Vorhaben erledigt. */
   done: boolean
   actual_amount: number | null
-  /** Topf-Anteil schon vom Spartopf abgezogen. */
-  pot_booked: boolean
+  /** Was beim Erledigen vom Spartopf abgezogen wurde; null = nichts. */
+  pot_booked_amount: number | null
   position: number
   created_at: string
 }

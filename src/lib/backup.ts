@@ -46,10 +46,20 @@ export const PERSONAL_TABLES = [
   'pf_recurring_income',
   'pf_variable_estimates',
   'pf_monthly_plan',
+  'pf_plan_items',
   'pf_pots',
   'pf_debts',
   'pf_allocation_steps',
 ] as const
+
+/** Tabellen, die erst mit schema-monatsplan.sql entstehen. Fehlen sie noch,
+ *  haben sie auch keinen Inhalt — das Backup VOR der Migration muss gehen. */
+export const TABLES_PENDING_MIGRATION: readonly string[] = ['pf_plan_items']
+
+/** Fehlermeldungen "Tabelle/Spalte/Funktion gibt es nicht". */
+export const isMissingSchema = (code: string | undefined): boolean =>
+  code === '42P01' || code === '42703' || code === '42883' || code === 'PGRST202' ||
+  code === 'PGRST204' || code === 'PGRST205'
 
 export type SharedTable = (typeof SHARED_TABLES)[number]
 export type PersonalTable = (typeof PERSONAL_TABLES)[number]

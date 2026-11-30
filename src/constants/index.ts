@@ -3,6 +3,8 @@ export const REALTIME_CHANNEL = 'haushalt-realtime'
 /** Eigener Channel fuer den Persoenlich-Bereich (getrennt vom gemeinsamen). */
 export const REALTIME_CHANNEL_PERSONAL = 'personal-realtime'
 
+export const REALTIME_CHANNEL_PLAN = 'plan-realtime'
+
 export const SETTINGS_ID = 1
 
 export const UNDO_DELAY_MS = 4000
@@ -29,6 +31,8 @@ export const TABLE = {
   PF_RECURRING_INCOME:   'pf_recurring_income',
   PF_VARIABLE_ESTIMATES: 'pf_variable_estimates',
   PF_MONTHLY_PLAN:       'pf_monthly_plan',
+
+  PF_PLAN_ITEMS:         'pf_plan_items',
 
   // Spar-Kaskade (Phase 3)
   PF_POTS:              'pf_pots',
