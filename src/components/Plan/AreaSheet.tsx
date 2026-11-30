@@ -7,7 +7,7 @@ import { dayText, signedMoney } from '../../lib/planText'
 import { formatMoney, todayISO } from '../../lib/utils'
 import { parseEuroInput } from '../../lib/amount'
 import { formatAmountInput } from '../../lib/format'
-import Sheet from '../ui/Sheet'
+import Sheet, { useDirty } from '../ui/Sheet'
 import ActionSheet from '../ui/ActionSheet'
 import { Group, Row } from '../ui/List'
 import { AmountRow, ToggleRow } from '../ui/Fields'
@@ -37,10 +37,13 @@ export default function AreaSheet({ view, areaId, onClose, onEdit }: Props) {
     fixedPaidByArea(view.items, categories, view.month, today).get(area.category_id ?? '') ?? 0,
   )
   const potName = (id: string | null) => pots.find((p) => p.id === id)?.name
+  const projectSum = state.projects.reduce((s, p) => s + netAmount(p), 0)
+  const past = view.month < today.slice(0, 7)
 
   if (finishing) {
     return (
       <FinishProject
+        key={finishing.id}
         project={finishing}
         potName={potName(finishing.pot_id)}
         onBack={() => setFinishing(null)}
@@ -57,22 +60,33 @@ export default function AreaSheet({ view, areaId, onClose, onEdit }: Props) {
       confirm={{ label: 'Fertig', keepOpen: true, onConfirm: onClose }}
     >
       <div className="space-y-6 pb-2 pt-2">
-        <Group>
-          <Row title="Eingeplant" value={formatMoney(state.budget)} />
-          {state.tracked > 0 && !txError && <Row title="Gebucht" value={formatMoney(state.tracked)} />}
-          <Row title="Noch reserviert" value={signedMoney(state.open)} valueClass="font-semibold text-label" />
+        <Group footer={txError ? 'Die Umsätze sind nicht vollständig geladen.' : undefined}>
+          <Row title="Monatsbetrag" value={formatMoney(state.budget)} />
+          {state.projects.length > 0 && <Row title="Dazu Vorhaben" value={formatMoney(projectSum)} />}
+          {!txError && state.trackedOnBudget > 0 && (
+            <Row title="Vom Monatsbetrag gebucht" value={formatMoney(state.trackedOnBudget)} />
+          )}
+          {!past && (
+            <Row title="Noch reserviert" value={txError ? '–' : signedMoney(state.open)} valueClass="font-semibold text-label" />
+          )}
         </Group>
 
         {state.projects.length > 0 && (
           <Group header="Vorhaben" footer="Tippe auf den Kreis, wenn etwas erledigt ist.">
             {state.projects.map((p) => {
-              const fromPot = Number(p.pot_amount ?? 0)
+              // Offen: was geplant ist. Erledigt: nur, was wirklich passiert ist.
+              const planned = p.pot_id ? Math.min(Number(p.pot_amount ?? 0), Number(p.amount)) : 0
+              const potText = p.done
+                ? p.pot_booked_amount
+                  ? `${formatMoney(Number(p.pot_booked_amount))} von ${potName(p.pot_booked_pot_id) ?? 'einem Spartopf'} abgezogen`
+                  : null
+                : planned > 0
+                  ? `${formatMoney(planned)} aus ${potName(p.pot_id) ?? 'einem Spartopf'}`
+                  : null
               const details = [
                 p.planned_date ? dayText(p.planned_date) : null,
-                fromPot > 0
-                  ? `${formatMoney(Math.min(fromPot, Number(p.amount)))} aus ${potName(p.pot_id) ?? 'einem Spartopf'}`
-                  : null,
-                p.done ? `bezahlt: ${formatMoney(Number(p.actual_amount ?? p.amount))}` : null,
+                potText,
+                p.done ? 'bezahlt' : null,
               ].filter(Boolean)
               return (
                 <button
@@ -90,7 +104,9 @@ export default function AreaSheet({ view, areaId, onClose, onEdit }: Props) {
                     </span>
                     {details.length > 0 && <span className="block text-footnote text-label2">{details.join(' · ')}</span>}
                   </span>
-                  <span className="flex-none text-body tabular-nums text-label2">{formatMoney(netAmount(p))}</span>
+                  <span className="flex-none text-body tabular-nums text-label2">
+                    {formatMoney(p.done ? Number(p.actual_amount ?? p.amount) : netAmount(p))}
+                  </span>
                 </button>
               )
             })}
@@ -106,7 +122,7 @@ export default function AreaSheet({ view, areaId, onClose, onEdit }: Props) {
         open={reopen !== null}
         title={`„${reopen?.name ?? ''}“ wieder öffnen?`}
         message={
-          reopen?.pot_booked_amount
+          reopen?.pot_booked_amount && reopen.pot_booked_pot_id
             ? `${formatMoney(Number(reopen.pot_booked_amount))} gehen zurück in den Spartopf.`
             : undefined
         }
@@ -131,24 +147,18 @@ function FinishProject({
   const [actual, setActual] = useState(formatAmountInput(Number(project.amount)))
   const fromPot = project.pot_id && potName ? Number(project.pot_amount ?? 0) : 0
   const [book, setBook] = useState(fromPot > 0)
-  const [busy, setBusy] = useState(false)
+  const dirty = useDirty([actual, book])
   const value = parseEuroInput(actual, { allowZero: true })
 
   return (
     <Sheet
       title={project.name}
       onClose={onBack}
-      onBack={onBack}
+      dirty={dirty}
       confirm={{
         label: 'Erledigt',
-        keepOpen: true,
-        disabled: value === null || busy,
-        onConfirm: async () => {
-          setBusy(true)
-          const ok = await onSave(value as number, book)
-          setBusy(false)
-          if (ok) onBack()
-        },
+        disabled: value === null,
+        onConfirm: () => onSave(value as number, book),
       }}
     >
       <div className="space-y-6 pt-2">

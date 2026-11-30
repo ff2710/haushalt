@@ -94,11 +94,14 @@ describe('Plan', () => {
 
 describe('Vorhaben mit Topf-Anteil', () => {
   it('belastet den Monat nur mit dem Rest', () => {
-    expect(netAmount(item('project', 300, { pot_amount: 200 }))).toBe(100)
+    expect(netAmount(item('project', 300, { pot_id: 't', pot_amount: 200 }))).toBe(100)
+  })
+  it('zaehlt voll, wenn es den Spartopf nicht mehr gibt', () => {
+    expect(netAmount(item('project', 300, { pot_id: null, pot_amount: 200 }))).toBe(300)
   })
   it('wird nie negativ, wenn der Anteil groesser als das Vorhaben ist', () => {
-    expect(netAmount(item('project', 100, { pot_amount: 250 }))).toBe(0)
-    expect(planTotals([item('income', 500), item('project', 100, { pot_amount: 250 })]).buffer).toBe(500)
+    expect(netAmount(item('project', 100, { pot_id: 't', pot_amount: 250 }))).toBe(0)
+    expect(planTotals([item('income', 500), item('project', 100, { pot_id: 't', pot_amount: 250 })]).buffer).toBe(500)
   })
 })
 
@@ -218,7 +221,7 @@ describe('Prioritaeten und Buchungen', () => {
   })
   it('haelt ein offenes Vorhaben reserviert, auch wenn der Bereich abgehakt ist', () => {
     const area = item('area', 100, { id: 'a', settled: true })
-    const p = item('project', 80, { parent_id: 'a', pot_amount: 30 })
+    const p = item('project', 80, { parent_id: 'a', pot_id: 't', pot_amount: 30 })
     expect(check([area, p]).openPriorities).toBe(50)
   })
 })

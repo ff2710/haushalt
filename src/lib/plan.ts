@@ -62,12 +62,13 @@ export const offerNextMonth = (today: string, hasNextPlan: boolean): boolean =>
 
 // ── Plan ────────────────────────────────────────────────────────────────────
 
-type Amounts = Pick<PfPlanItem, 'kind' | 'amount' | 'pot_amount'>
+type Amounts = Pick<PfPlanItem, 'kind' | 'amount' | 'pot_id' | 'pot_amount'>
 
 /** Was ein Posten diesen Monat belastet. Beim Vorhaben nur der Teil, der nicht
  *  aus einem Spartopf kommt — nie negativ. */
 export function netCents(item: Amounts): number {
-  if (item.kind !== 'project') return cents(item.amount)
+  // Ohne Spartopf (etwa weil er geloescht wurde) gibt es keinen Anteil.
+  if (item.kind !== 'project' || !item.pot_id) return cents(item.amount)
   return Math.max(0, cents(item.amount) - cents(item.pot_amount))
 }
 export const netAmount = (item: Amounts): number => euro(netCents(item))

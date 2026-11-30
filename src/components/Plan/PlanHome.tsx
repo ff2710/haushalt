@@ -9,7 +9,7 @@ import { usePlan } from '../../context/PlanContext'
 import { usePersonal } from '../../context/PersonalContext'
 import { usePlanMonth } from './usePlanMonth'
 import {
-  areaState, daysInMonth, netAmount, offerNextMonth, shiftMonth,
+  areaState, daysInMonth, fixedPaidByArea, netAmount, offerNextMonth, shiftMonth,
 } from '../../lib/plan'
 import type { MonthView } from '../../lib/planView'
 import { dayText, monthName, signedMoney } from '../../lib/planText'
@@ -23,6 +23,7 @@ import { SheetHost } from '../ui/Sheet'
 import { SkeletonBlock } from '../ui/Skeleton'
 import { CalendarIcon, ChevronRightIcon } from '../ui/Icon'
 import AreaSheet from './AreaSheet'
+import PlanEditor from './PlanEditor'
 
 export default function PlanHome() {
   const { loading, status, reload, plans } = usePlan()
@@ -31,6 +32,7 @@ export default function PlanHome() {
   const current = today.slice(0, 7)
   const [month, setMonth] = useState(current)
   const [areaId, setAreaId] = useState<string | null>(null)
+  const [planner, setPlanner] = useState<{ month: string; areaId?: string } | null>(null)
   const view = usePlanMonth(month)
 
   const next = shiftMonth(current, 1)
@@ -40,7 +42,7 @@ export default function PlanHome() {
   const canBack = month > (earliest < current ? earliest : current)
   const canForward = month < current || (month === current && hasPlan(next))
 
-  const openPlanner = (_month: string) => {}
+  const openPlanner = (target: string, areaId?: string) => setPlanner({ month: target, areaId })
 
   const stepper = (canBack || canForward) && (
     <nav aria-label="Monat wählen" className="mb-3 flex items-center justify-between">
@@ -131,7 +133,19 @@ export default function PlanHome() {
             view={view}
             areaId={areaId}
             onClose={() => setAreaId(null)}
-            onEdit={() => { setAreaId(null); openPlanner(month) }}
+            onEdit={() => { openPlanner(month, areaId); setAreaId(null) }}
+          />
+        )}
+      </SheetHost>
+
+      <SheetHost open={planner !== null}>
+        {planner && (
+          <PlanEditor
+            month={planner.month}
+            focusAreaId={planner.areaId}
+            // Nach dem Planen des naechsten Monats dorthin blaettern.
+            onSaved={() => setMonth(planner.month)}
+            onClose={() => setPlanner(null)}
           />
         )}
       </SheetHost>
@@ -150,13 +164,17 @@ function Overview({
   onEdit: () => void
 }) {
   const { month, totals } = view
-  const { txError } = usePersonal()
+  const { txError, categories } = usePersonal()
   const over = totals.buffer < 0
 
+  const fixedPaid = fixedPaidByArea(view.items, categories, month, today)
   const areas = view.items
     .filter((i) => i.kind === 'area')
     .map((area) =>
-      areaState(area, view.items, view.tracked.get(area.category_id ?? '') ?? 0, today, month),
+      areaState(
+        area, view.items, view.tracked.get(area.category_id ?? '') ?? 0, today, month,
+        fixedPaid.get(area.category_id ?? '') ?? 0,
+      ),
     )
     // Leere Vorschlaege ohne Betrag, Vorhaben und Buchung bleiben weg.
     .filter((s) => s.budget > 0 || s.projects.length > 0 || (!txError && s.tracked > 0))
@@ -201,15 +219,25 @@ function Overview({
       </Group>
 
       {areas.length > 0 && (
-        <Group header="Prioritäten">
+        <Group
+          header="Prioritäten"
+          footer={txError ? 'Die Umsätze sind nicht vollständig geladen. Gebuchtes fehlt hier.' : undefined}
+        >
           {areas.map((s) => {
             const planned = s.budget + s.projects.reduce((sum, p) => sum + netAmount(p), 0)
             const openProjects = s.projects.filter((p) => !p.done)
             const nextDated = openProjects
               .filter((p) => p.planned_date)
               .sort((a, b) => a.planned_date!.localeCompare(b.planned_date!))[0]
+            // Nur was wirklich gegen den Betrag zaehlt — ohne Fixkosten und
+            // erledigte Vorhaben derselben Kategorie.
+            const used = txError ? 0 : s.trackedOnBudget
             const details = [
-              !txError && s.tracked > 0 ? `${formatMoney(s.tracked)} gebucht` : null,
+              used > s.budget
+                ? `${formatMoney(used - s.budget)} über dem Betrag`
+                : used > 0
+                  ? `${formatMoney(used)} vom Betrag gebucht`
+                  : null,
               nextDated
                 ? `${nextDated.name} am ${dayText(nextDated.planned_date!)}`
                 : openProjects.length > 0
