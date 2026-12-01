@@ -373,8 +373,12 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     loadedRef.current = true
   }, [])
 
+  // An der Person haengen, nicht am Sitzungs-Objekt: das ist bei jeder
+  // Rueckkehr in die App neu und loeste ein sichtbares Neuladen aus, wodurch
+  // offene Formulare ihre Eingaben verloren.
+  const userId = session?.user.id
   useEffect(() => {
-    if (!session) return
+    if (!userId) return
     const refresh = () => {
       if (document.visibilityState === 'visible' && loadedRef.current) void loadAll(true)
     }
@@ -384,11 +388,11 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('online', refresh)
     }
-  }, [session, loadAll])
+  }, [userId, loadAll])
 
   const channelReady = useRef(false)
   useEffect(() => {
-    if (!session) return
+    if (!userId) return
     void loadAll()
     if (channelReady.current) return
     channelReady.current = true
@@ -466,7 +470,7 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
       supabase.removeChannel(channel)
       channelReady.current = false
     }
-  }, [session, loadAll])
+  }, [userId, loadAll])
 
   const addAccount = useCallback(async (data: PfAccountInput) => {
     const { data: row, error } = await personalService.addAccount(data)

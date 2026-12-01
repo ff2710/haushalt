@@ -100,8 +100,11 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     setLoading(false)
   }, [])
 
+  // An der Person haengen, nicht am Sitzungs-Objekt (siehe PersonalContext):
+  // sonst laedt jede Rueckkehr in die App sichtbar neu.
+  const userId = session?.user.id
   useEffect(() => {
-    if (!session) return
+    if (!userId) return
     void load()
     let timer: ReturnType<typeof setTimeout> | undefined
     const soon = () => {
@@ -125,7 +128,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('online', refresh)
       void supabase.removeChannel(channel)
     }
-  }, [session, load])
+  }, [userId, load])
 
   /** Fuehrt einen Schreibvorgang aus und holt danach den echten Stand. */
   const write = useCallback(

@@ -25,6 +25,7 @@ Der alte Finanztracker (`dev-workspace/finanztracker/`) ist reine **Logik-Quelle
 
 ## Konventionen
 
+- **Neuigkeiten-Fenster:** Text und Kennung in `src/content/whatsNew.ts`; neue Mitteilung = Text ersetzen und Kennung ändern. Gesehen wird in `profiles.last_seen_notice` gespeichert (`supabase/schema-neuigkeiten.sql`); ohne die Spalte bleibt das Fenster weg.
 - Supabase ist die Quelle der Wahrheit; keine Geschäftslogik doppelt.
 - **Gemeinsam-Tabellen:** RLS `authenticated_all` (Bestand: `settings`, `stores`, `categories`, `shopping_items`, `expenses`, `settlements`).
 - **Persönlich-Tabellen:** Prefix `pf_`, Spalte `owner_id uuid not null references auth.users(id) default auth.uid()`, RLS `using (owner_id = auth.uid()) with check (owner_id = auth.uid())`. Bestand: `pf_accounts`, `pf_cash_locations`, `pf_categories`, `pf_transactions`, `pf_import_batches`, `pf_fixed_costs`, `pf_recurring_income`, `pf_variable_estimates`, `pf_monthly_plan`, `pf_plan_items`, `pf_pots`, `pf_debts`, `pf_allocation_steps`.

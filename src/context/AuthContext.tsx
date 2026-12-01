@@ -27,6 +27,9 @@ interface AuthContextValue {
   createProfile:     (name: string) => Promise<{ error: string | null }>
   updateProfileName: (name: string) => Promise<{ error: string | null }>
   updateAvatar:      (file: File) => Promise<{ error: string | null }>
+  /** Still: scheitert das Speichern, kommt die Mitteilung beim naechsten
+   *  Start noch einmal. */
+  markNoticeSeen:    (noticeId: string) => Promise<void>
 }
 
 /** Zieladresse für den Link in der Reset-Mail. Beachtet die GitHub-Pages-Basis
@@ -172,9 +175,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: null }
   }
 
+  const markNoticeSeen = async (noticeId: string) => {
+    if (!session) return
+    const { error } = await profileService.markNoticeSeen(session.user.id, noticeId)
+    if (!error) setProfile((p) => (p ? { ...p, last_seen_notice: noticeId } : p))
+  }
+
   return (
     <AuthContext.Provider
-      value={{ session, profile, loading, recovery, signIn, signUp, signOut, resetPassword, updatePassword, createProfile, updateProfileName, updateAvatar }}
+      value={{ session, profile, loading, recovery, signIn, signUp, signOut, resetPassword, updatePassword, createProfile, updateProfileName, updateAvatar, markNoticeSeen }}
     >
       {children}
     </AuthContext.Provider>

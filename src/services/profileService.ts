@@ -43,3 +43,7 @@ export async function updateAvatarUrl(userId: string, avatarUrl: string) {
     .select()
     .single()
 }
+
+export async function markNoticeSeen(userId: string, noticeId: string) {
+  return supabase.from(TABLE.PROFILES).update({ last_seen_notice: noticeId }).eq('id', userId)
+}
