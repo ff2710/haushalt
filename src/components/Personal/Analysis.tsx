@@ -368,7 +368,7 @@ export default function Analysis() {
             options={[
               { value: 'expense', label: 'Ausgaben' },
               { value: 'income', label: 'Einnahmen' },
-              { value: 'sub', label: 'Unterkategorien' },
+              { value: 'sub', label: 'Unterteilt' },
             ]}
             value={side}
             onChange={setSide}
