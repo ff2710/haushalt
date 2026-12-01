@@ -13,6 +13,8 @@ export interface Profile {
   email: string | null
   avatar_url: string | null
   created_at: string
+  /** Fehlt ganz, solange supabase/schema-neuigkeiten.sql nicht gelaufen ist. */
+  last_seen_notice?: string | null
 }
 
 export interface Settings {
