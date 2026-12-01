@@ -4,6 +4,9 @@ import { MotionConfig } from 'framer-motion'
 import App from './App'
 import { AuthProvider } from './context/AuthContext'
 import './index.css'
+import { theme } from './lib/theme'
+
+theme.start()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

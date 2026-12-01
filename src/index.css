@@ -7,7 +7,7 @@
      Textfarben erreichen auf `surface` und `bg` mindestens 4,5:1; `label3` ist
      nur fuer Dekoratives (Chevrons, Trennpunkte). */
   :root {
-    color-scheme: light dark;
+    color-scheme: light;
     --c-bg: 242 242 247;
     --c-surface: 255 255 255;
     --c-fill: 118 118 128;
@@ -30,30 +30,31 @@
   /* Die Welt bestimmt die Aktionsfarbe: Violett gemeinsam, Gruen privat. */
   :root[data-area='personal'] { --c-tint: var(--c-personal); }
 
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --c-bg: 0 0 0;
-      --c-surface: 28 28 30;
-      --c-fill: 120 120 128;
-      --c-label: 255 255 255;
-      --c-label2: 174 174 180;
-      --c-label3: 99 99 102;
-      --c-sep: 56 56 58;
-      --c-positive: 48 209 88;
-      --c-negative: 255 112 104;
-      --c-warning: 255 179 64;
-      --c-danger: 215 50 44;
-      --c-toast: 58 58 60;
-      --c-shared: 150 146 255;
-      --c-personal: 48 209 88;
-      --c-on-tint: 0 0 0;
-    }
-    /* Sheets liegen eine Ebene hoeher und sind deshalb etwas heller. */
-    .sheet-surface {
-      --c-bg: 28 28 30;
-      --c-surface: 44 44 46;
-      --c-sep: 68 68 71;
-    }
+  /* Dunkel: gesetzt von lib/theme.ts — automatisch nach dem Geraet oder von
+     Hand in den Einstellungen. */
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --c-bg: 0 0 0;
+    --c-surface: 28 28 30;
+    --c-fill: 120 120 128;
+    --c-label: 255 255 255;
+    --c-label2: 174 174 180;
+    --c-label3: 99 99 102;
+    --c-sep: 56 56 58;
+    --c-positive: 48 209 88;
+    --c-negative: 255 112 104;
+    --c-warning: 255 179 64;
+    --c-danger: 215 50 44;
+    --c-toast: 58 58 60;
+    --c-shared: 150 146 255;
+    --c-personal: 48 209 88;
+    --c-on-tint: 0 0 0;
+  }
+  /* Sheets liegen eine Ebene hoeher und sind deshalb etwas heller. */
+  [data-theme='dark'] .sheet-surface {
+    --c-bg: 28 28 30;
+    --c-surface: 44 44 46;
+    --c-sep: 68 68 71;
   }
 
   html {

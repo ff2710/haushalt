@@ -1,6 +1,6 @@
 // Einstellungen: ein grosses Sheet mit Unterseiten in derselben Kopfzeile.
 
-import { useRef, useState, type ChangeEvent } from 'react'
+import { useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react'
 import { animate, motion, useMotionValue, useTransform } from 'framer-motion'
 import { useApp } from '../../context/AppContext'
 import { useAuth } from '../../context/AuthContext'
@@ -15,6 +15,8 @@ import { TextRow } from '../ui/Fields'
 import AvatarCircle from '../ui/AvatarCircle'
 import { CameraIcon, PlusIcon, TrashIcon } from '../ui/Icon'
 import PasswordForm from '../Auth/PasswordForm'
+import Segmented from '../ui/Segmented'
+import { theme } from '../../lib/theme'
 import type { SettingsView } from '../../types'
 
 type View = SettingsView | 'password' | 'reset'
@@ -89,6 +91,8 @@ function Overview({ onNavigate }: { onNavigate: (view: View) => void }) {
         <Row title="Passwort ändern" chevron onClick={() => onNavigate('password')} />
       </Group>
 
+      <Appearance />
+
       <Group header="Daten">
         <Row
           title={busy ? 'Backup läuft …' : 'Backup jetzt'}
@@ -125,6 +129,28 @@ function Overview({ onNavigate }: { onNavigate: (view: View) => void }) {
         <Row title="Abmelden" titleClass="text-negative" onClick={() => void signOut()} />
       </Group>
     </>
+  )
+}
+
+function Appearance() {
+  const choice = useSyncExternalStore(theme.subscribe, theme.get)
+  return (
+    <section>
+      <h3 className="mb-1.5 px-4 text-footnote text-label2">Darstellung</h3>
+      <Segmented
+        label="Darstellung"
+        value={choice}
+        onChange={theme.set}
+        options={[
+          { value: 'auto', label: 'Automatisch' },
+          { value: 'light', label: 'Hell' },
+          { value: 'dark', label: 'Dunkel' },
+        ]}
+      />
+      <p className="mt-1.5 px-4 text-footnote text-label2">
+        {choice === 'auto' ? 'Folgt den Einstellungen deines Geräts.' : 'Gilt nur für dieses Gerät.'}
+      </p>
+    </section>
   )
 }
 

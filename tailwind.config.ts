@@ -14,7 +14,7 @@ const text = (rem: number, line: number): [string, { lineHeight: string }] => [
 
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
-  darkMode: 'media',
+  darkMode: ['selector', '[data-theme="dark"]'],
   theme: {
     extend: {
       colors: {
