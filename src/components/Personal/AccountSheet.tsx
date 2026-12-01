@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import BottomSheet from '../ui/BottomSheet'
 import { TrashIcon, MinusCircleIcon } from '../ui/Icon'
 import AddButton from '../ui/AddButton'
 import { usePersonal } from '../../context/PersonalContext'
 import { parseEuroInput, isBadEuroInput } from '../../lib/amount'
 import { formatMoney } from '../../lib/utils'
+import { planPlaceSync, type SavedPlace } from '../../lib/cashSync'
 import type { PfAccount, PfAccountType } from '../../types'
 
 export const ACCOUNT_TYPES: { id: PfAccountType; label: string }[] = [
@@ -50,6 +51,8 @@ export default function AccountSheet({ open, onClose, account }: Props) {
   const [cashRaw, setCashRaw] = useState('')
   const [locations, setLocations] = useState<LocationDraft[]>([])
   const [busy, setBusy]       = useState(false)
+  /** Was beim Oeffnen bzw. nach dem letzten Speicherschritt gespeichert war. */
+  const stored = useRef<SavedPlace[]>([])
 
   const savedLocations = useMemo(
     () => (account ? cashLocations.filter((l) => l.account_id === account.id) : []),
@@ -66,6 +69,7 @@ export default function AccountSheet({ open, onClose, account }: Props) {
     setCashRaw(
       account?.stated_balance != null ? String(account.stated_balance).replace('.', ',') : '',
     )
+    stored.current = savedLocations
     setLocations(
       savedLocations.map((l) => ({
         id: l.id,
@@ -106,32 +110,35 @@ export default function AccountSheet({ open, onClose, account }: Props) {
     // Sind Orte im Spiel, gilt deren Summe — stated_balance ruht dann.
     const stated = isCash && locations.length === 0 ? num(cashRaw) : null
 
-    // Orte abgleichen: entfernte loeschen, geaenderte aktualisieren, neue
-    // anlegen. Laeuft fuer bestehende UND neu angelegte Konten — beim
-    // Neuanlegen fehlte das, wodurch gleich mitgetippte Orte still verfielen.
+    // Orte abgleichen — laeuft fuer bestehende UND neu angelegte Konten.
+    // Verglichen wird mit dem Stand beim Oeffnen, nachgefuehrt um jeden
+    // gelungenen Schritt: so loescht dieses Sheet nie einen Ort, den
+    // inzwischen ein anderes Geraet angelegt hat.
     const syncLocations = async (accountId: string): Promise<boolean> => {
+      const todo = planPlaceSync(
+        stored.current,
+        locations.map((l) => ({ id: l.id, name: l.name, amount: num(l.amount) })),
+      )
       let allSaved = true
-      const keptIds = new Set(locations.filter((l) => l.id).map((l) => l.id as string))
-      for (const saved of savedLocations) {
-        if (!keptIds.has(saved.id)) allSaved = (await deleteCashLocation(saved.id)) && allSaved
+      for (const id of todo.remove) {
+        if (await deleteCashLocation(id)) stored.current = stored.current.filter((x) => x.id !== id)
+        else allSaved = false
       }
-      for (const [i, draft] of locations.entries()) {
-        const amount = num(draft.amount)
-        const label = draft.name.trim() || `Ort ${i + 1}`
-        if (!draft.id) {
-          const row = await addCashLocation({ account_id: accountId, name: label, amount, position: i })
-          // Die id merken: ein zweiter Speicherversuch legt den Ort sonst
-          // doppelt an.
-          if (row) setLocations((l) => l.map((x, j) => (j === i ? { ...x, id: row.id } : x)))
-          allSaved = !!row && allSaved
+      for (const { index, ...place } of todo.add) {
+        const row = await addCashLocation({ account_id: accountId, ...place })
+        if (!row) {
+          allSaved = false
           continue
         }
-        const before = savedLocations.find((l) => l.id === draft.id)
-        if (!before) continue
-        if (before.name !== label || Number(before.amount) !== amount || before.position !== i) {
-          const changed = await updateCashLocation(draft.id, { name: label, amount, position: i })
-          allSaved = changed && allSaved
-        }
+        stored.current = [...stored.current, row]
+        // Die id merken: ein zweiter Speicherversuch legt den Ort sonst
+        // doppelt an.
+        setLocations((l) => l.map((x, j) => (j === index ? { ...x, id: row.id } : x)))
+      }
+      for (const { id, ...place } of todo.update) {
+        if (await updateCashLocation(id, place))
+          stored.current = stored.current.map((x) => (x.id === id ? { id, ...place } : x))
+        else allSaved = false
       }
       return allSaved
     }
