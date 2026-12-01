@@ -14,6 +14,7 @@ import Settings from './components/Settings/Settings'
 import PersonalStart from './components/Personal/PersonalStart'
 import PersonalMore, { type MorePage } from './components/Personal/PersonalMore'
 import { SheetHost } from './components/ui/Sheet'
+import WhatsNew from './components/Notice/WhatsNew'
 import { SettingsAccess } from './lib/settingsAccess'
 import { oneOf, useStored } from './lib/useStored'
 import {
@@ -112,6 +113,8 @@ function Shell() {
         <SheetHost open={settingsOpen}>
           <Settings onClose={() => setSettingsOpen(false)} />
         </SheetHost>
+
+        <WhatsNew />
       </div>
     </SettingsAccess.Provider>
   )
