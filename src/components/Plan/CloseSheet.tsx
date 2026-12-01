@@ -1,6 +1,7 @@
 // Monatsabschluss: was vom Puffer uebrig blieb. Es bleibt standardmaessig auf
 // dem Konto; ein Tipp bucht es in einen Spartopf.
 
+import HelpButton from '../Help/HelpButton'
 import { useState } from 'react'
 import { usePlan } from '../../context/PlanContext'
 import { usePersonal } from '../../context/PersonalContext'
@@ -87,6 +88,9 @@ export default function CloseSheet({ view, onRecheck, onClose }: Props) {
       }
     >
       <div className="space-y-6 pt-2">
+        <div className="-mb-4 flex justify-end">
+          <HelpButton topic="abschluss" label="So geht’s" />
+        </div>
         <section className="rounded-2xl bg-surface p-5 text-center" aria-live="polite">
           <p className="text-footnote text-label2">{headline}</p>
           <p className={`mt-1 text-amount font-bold tabular-nums tracking-tight ${close.fromMonth < 0 ? 'text-negative' : 'text-positive'}`}>

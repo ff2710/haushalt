@@ -4,6 +4,9 @@
 // Kontostand — was noch geht), dann was ansteht, dann der Plan als Rechnung
 // und die Lebensbereiche. Alles andere liegt unter "Mehr".
 
+import HelpButton from '../Help/HelpButton'
+import HelpSheet from '../Help/HelpSheet'
+import type { HelpId } from '../../content/help'
 import { useState, type ReactNode } from 'react'
 import { usePlan } from '../../context/PlanContext'
 import { usePersonal } from '../../context/PersonalContext'
@@ -34,6 +37,7 @@ export default function PlanHome() {
   const current = today.slice(0, 7)
   const [month, setMonth] = useState(current)
   const [areaId, setAreaId] = useState<string | null>(null)
+  const [help, setHelp] = useState<HelpId | null>(null)
   const [planner, setPlanner] = useState<{ month: string; areaId?: string } | null>(null)
   const view = usePlanMonth(month)
   const previous = usePlanMonth(shiftMonth(current, -1))
@@ -95,6 +99,7 @@ export default function PlanHome() {
         title={`${monthName(month)} planen`}
         text="Einmal ausfüllen, dann siehst du, wie viel dir pro Tag bleibt. Was die App schon kennt, ist vorausgefüllt."
         action={{ label: 'Plan erstellen', onClick: () => openPlanner(month) }}
+        secondary={{ label: 'So funktioniert der Monatsplan', onClick: () => setHelp('monatsplan') }}
       />
     ) : (
       <EmptyState title={`Kein Plan für ${monthName(month)}`} />
@@ -139,6 +144,7 @@ export default function PlanHome() {
         subtitle="Nur für dich"
         actions={
           <>
+            <HelpButton topic="monatsplan" className="h-11 w-11" />
             {view.plan && (
               <button type="button" onClick={() => openPlanner(month)} className="min-h-[44px] px-1 text-body text-tint">
                 Ändern
@@ -151,6 +157,8 @@ export default function PlanHome() {
         {stepper}
         {content}
       </Page>
+
+      <HelpSheet topic={help} onClose={() => setHelp(null)} />
 
       <SheetHost open={areaId !== null}>
         {areaId && (
@@ -245,7 +253,11 @@ function Overview({
 
   return (
     <div className="space-y-6">
-      <section aria-label="Pro Tag" className="rounded-2xl bg-surface p-5 text-center">
+      <section aria-label="Pro Tag" className="relative rounded-2xl bg-surface p-5 text-center">
+        {/* Eigene Huelle: ".hit" setzt selbst eine Position. */}
+        <div className="absolute right-2 top-2">
+          <HelpButton topic="proTag" />
+        </div>
         <p className="text-footnote text-label2">Geplant pro Tag</p>
         <p className={`mt-1 text-amount font-bold tabular-nums tracking-tight ${over ? 'text-negative' : 'text-label'}`}>
           {signedMoney(view.plannedPerDay)}
@@ -354,6 +366,7 @@ function Overview({
       {areas.length > 0 && (
         <Group
           header="Prioritäten"
+          action={<HelpButton topic="prioritaeten" />}
           footer={txError ? 'Die Buchungen sind nicht vollständig geladen. Gebuchtes fehlt hier.' : undefined}
         >
           {areas.map((s) => {

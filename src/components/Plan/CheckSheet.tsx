@@ -4,6 +4,7 @@
 // mode 'close': derselbe Check als Stand am Monatsende. Nicht Ausgegebenes
 // aus den Prioritaeten ist dann nicht mehr reserviert.
 
+import HelpButton from '../Help/HelpButton'
 import { useState } from 'react'
 import { usePlan } from '../../context/PlanContext'
 import { usePersonal } from '../../context/PersonalContext'
@@ -197,6 +198,9 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
       </div>
 
       <div className="space-y-6 pt-3">
+        <div className="-mb-4 flex justify-end">
+          <HelpButton topic="kontostand" label="So geht’s" />
+        </div>
         <Group
           header={closing ? `Stand am ${dayText(date)}` : 'Stand heute'}
           footer={

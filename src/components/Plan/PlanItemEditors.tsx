@@ -1,6 +1,7 @@
 // Die Unterseiten des Planen-Sheets: ein Posten, ein Lebensbereich, ein
 // Vorhaben. Nur Inhalt — Kopfzeile und "Fertig" stellt PlanEditor.
 
+import HelpButton from '../Help/HelpButton'
 import { useState } from 'react'
 import { usePersonal } from '../../context/PersonalContext'
 import { netAmount } from '../../lib/plan'
@@ -127,7 +128,7 @@ export function AreaEditor({
         </SelectRow>
       </Group>
 
-      <Group header="Vorhaben" footer="Einzelnes, das zum Betrag dazukommt, etwa Karten oder ein Ausflug.">
+      <Group header="Vorhaben" action={<HelpButton topic="vorhaben" />} footer="Einzelnes, das zum Betrag dazukommt, etwa Karten oder ein Ausflug.">
         {projects.map((pr) => (
           <Row
             key={pr.id}

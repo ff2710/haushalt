@@ -16,39 +16,32 @@ export interface Notice {
 }
 
 export const NOTICE: Notice = {
-  id: 'mitteilung-2026-12-01',
-  title: 'Unbedingt durchlesen!',
-  intro: 'Die App wurde gründlich überarbeitet. Hier steht, was jetzt anders ist.',
+  id: 'mitteilung-monatsplan',
+  title: 'Neu: der Monatsplan',
+  intro: 'Unter „Finanzen“ findest du jetzt deinen Monatsplan. Er ist privat, nur für dich.',
   points: [
     {
-      heading: 'Unten wechselst du den Bereich',
-      text: 'Ganz unten gibt es jetzt vier Bereiche: Einkauf, Split, Finanzen und Mehr. Einkauf und Split seht ihr gemeinsam, Finanzen und Mehr sind nur für dich. Die Einstellungen öffnest du oben rechts über dein Profilbild.',
+      heading: 'So funktioniert er',
+      text: 'Du planst jeden Monat einmal: Einnahmen minus Fixkosten, Prioritäten und Sparen ergibt deinen Puffer. Daraus siehst du, wie viel dir pro Tag zusätzlich bleibt. Beim ersten Mal tippst du auf „Plan erstellen“, prüfst Beträge und Tage und sicherst.',
     },
     {
-      heading: 'Einkaufsliste',
-      text: 'Tipp auf einen Artikel, um ihn zu bearbeiten. Abgehakt wird er über den Kreis davor. Zum Löschen wischst du nach links und tippst auf „Löschen“ (oder wischst ganz durch); kurz danach kannst du das noch rückgängig machen. Wie du sortierst und gruppierst (oben rechts über die drei Punkte), bleibt auf deinem Gerät gemerkt.',
+      heading: 'Was wirklich noch geht',
+      text: 'Trag ab und zu deinen Kontostand ein und prüf die Haken, was schon abgebucht oder eingegangen ist. Dann zeigt die App, wie viel dir für den Rest des Monats pro Tag bleibt. Buchen musst du dafür nicht; ohne Buchungen bleiben deine Prioritäten aber voll reserviert.',
     },
     {
-      heading: 'Artikel hinzufügen',
-      text: 'Das Fenster bleibt nach dem Hinzufügen offen, damit du gleich den nächsten Artikel eintippen kannst. Solange etwas im Feld steht, heißt der Knopf oben rechts „Hinzufügen“. Ist das Feld leer, heißt er „Fertig“ und schließt das Fenster.',
+      heading: 'Am Monatsende',
+      text: 'Ab dem 25. kannst du den nächsten Monat planen, er ist schon vorausgefüllt. Am Monatsende schließt du den Monat ab und siehst, was übrig ist. Auf Wunsch merkst du es in einem Spartopf vor; überweisen musst du selbst.',
     },
     {
-      heading: 'Split',
-      text: 'Die Karte oben zeigt, wer wem wie viel schuldet; der Pfeil zeigt zu der Person, die Geld bekommt. „Ausgleichen“ füllt Betrag und Richtung schon aus, du tippst nur noch auf „Eintragen“. Seid ihr quitt, steht dort „Ausgeglichen“.',
+      heading: 'Alles andere',
+      text: 'Buchungen, Analyse, Konten, Spartöpfe und die Einstellungen zum Plan liegen unter „Mehr“. Das Tracken ist freiwillig.',
     },
     {
-      heading: 'Beträge eingeben',
-      text: 'Beträge mit Tausenderpunkt wie „1.234,50“ werden jetzt richtig gespeichert. Ist eine Eingabe nicht eindeutig, zum Beispiel „1,500“, nimmt die App sie nicht an und zeigt dir einen Hinweis. Schaut bei Gelegenheit nach, ob ältere hohe Beträge stimmen.',
-    },
-    {
-      heading: 'Deine Finanzen',
-      text: 'Kontostände und Summen werden jetzt aus allen deinen Buchungen berechnet, nicht mehr nur aus den letzten 100. Deshalb können sie anders aussehen als bisher.',
+      heading: 'Wenn du Fragen hast',
+      text: 'Tipp auf das kleine Fragezeichen, um eine Erklärung zu bekommen. Eine ausführliche Anleitung mit häufigen Fragen steht unter „Mehr → Anleitung & Fragen“.',
     },
   ],
-  outro: [
-    'Außerdem sieht die App aufgeräumter aus, mit neuen Farben, ruhigeren Abständen und einer dunklen Ansicht, die sich nach deinem Gerät richtet.',
-    'Als Nächstes kommt der Monatsplan.',
-  ],
+  outro: ['Neu in den Einstellungen: Unter „Darstellung“ wählst du Hell, Dunkel oder Automatisch.'],
   button: 'Alles klar',
 }
 

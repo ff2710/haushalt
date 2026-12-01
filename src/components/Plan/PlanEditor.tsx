@@ -2,6 +2,8 @@
 // Betraege lassen sich direkt in der Liste aendern, alles Weitere liegt eine
 // Ebene tiefer. Gespeichert wird erst mit "Sichern".
 
+import HelpButton from '../Help/HelpButton'
+import type { HelpId } from '../../content/help'
 import { useMemo, useState } from 'react'
 import { usePlan } from '../../context/PlanContext'
 import { usePersonal } from '../../context/PersonalContext'
@@ -163,11 +165,14 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
   const line = (i: EditItem, subtitle: string, open: () => void) => (
     <AmountLine key={i.id} item={i} subtitle={subtitle} onOpen={open} onAmount={(amountText) => update(i.id, { amountText })} />
   )
-  const heading = (title: string, sum: number, add_?: { label: string; onClick: () => void }) => (
+  const heading = (
+    title: string, sum: number, add_?: { label: string; onClick: () => void }, help?: HelpId,
+  ) => (
     <div className="mb-1.5 flex min-h-[2rem] items-end justify-between gap-3 px-4">
       <h3 className="text-body font-semibold text-label">
         {title} <span className="font-normal tabular-nums text-label2">{formatMoney(sum)}</span>
       </h3>
+      {help && <HelpButton topic={help} className="mr-auto" />}
       {add_ && <AddButton label={add_.label} onClick={add_.onClick} />}
     </div>
   )
@@ -215,7 +220,7 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
         )}
 
         <section>
-          {heading('Einnahmen', totals.income, { label: 'Einnahme hinzufügen', onClick: () => add(newItem('income', items.length)) })}
+          {heading('Einnahmen', totals.income, { label: 'Einnahme hinzufügen', onClick: () => add(newItem('income', items.length)) }, 'planen')}
           {of('income').length > 0 && (
             <Group>{of('income').map((i) => line(i, dayLabel(i), () => setView({ type: 'item', id: i.id })))}</Group>
           )}
@@ -235,7 +240,7 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
         </section>
 
         <section>
-          {heading('Prioritäten', totals.priorities, { label: 'Lebensbereich hinzufügen', onClick: () => add(newItem('area', items.length)) })}
+          {heading('Prioritäten', totals.priorities, { label: 'Lebensbereich hinzufügen', onClick: () => add(newItem('area', items.length)) }, 'prioritaeten')}
           {of('area').length > 0 && (
             <Group>
               {of('area').map((a) => {
@@ -254,8 +259,8 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
         </section>
 
         <section>
-          {heading('Sparen', totals.savings)}
-          <Group footer="Fließt nach deiner Verteilung in die Spartöpfe.">
+          {heading('Sparen', totals.savings, undefined, 'sparen')}
+          <Group footer="Die App bucht nichts. Wie du es verteilen könntest, zeigt „Verteilung der Sparsumme“.">
             {of('saving').map((i) => line(i, dayLabel(i), () => setView({ type: 'item', id: i.id })))}
           </Group>
         </section>
