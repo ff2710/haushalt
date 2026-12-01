@@ -112,7 +112,7 @@ export default function PersonalHome() {
               {line('Variable Schätzung', '− ' + formatMoney(forecast.variableEstimate))}
             </div>
 
-            {forecast.variableSuggestion !== null && (
+            {!txError && forecast.variableSuggestion !== null && (
               <p className="mt-3 rounded-2xl bg-fill/10 px-4 py-3 text-caption leading-snug text-label2">
                 Deine tatsächlichen Ausgaben lagen zuletzt im Schnitt bei{' '}
                 <span className="font-semibold text-label">
@@ -131,7 +131,7 @@ export default function PersonalHome() {
       </section>
 
       {/* ── Budget-Warnungen ──────────────────────────────────────────────── */}
-      {budgetAlerts.length > 0 && (
+      {!txError && budgetAlerts.length > 0 && (
         <section className="rounded-3xl bg-surface p-5 shadow-soft">
           <p className="text-caption font-medium uppercase tracking-wide text-label2">
             Budgets im Blick

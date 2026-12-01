@@ -179,6 +179,16 @@ export default function Analysis() {
     )
   }
 
+  // Ohne alle Buchungen waere jede Summe falsch — dann gar keine zeigen.
+  if (txError) {
+    return (
+      <p role="alert" className="mx-auto max-w-2xl px-1 py-6 text-subhead text-negative">
+        Die Umsätze konnten nicht vollständig geladen werden. Deshalb zeigt die Analyse keine
+        Summen. Prüf deine Verbindung und lade die App neu.
+      </p>
+    )
+  }
+
   const kindButton = (k: PeriodKind) => (
     <button
       key={k}
@@ -310,11 +320,7 @@ export default function Analysis() {
           {modeToggle}
         </div>
 
-        {txError ? (
-          <p className="mt-3 text-footnote leading-snug text-negative">
-            Die Umsätze konnten nicht vollständig geladen werden.
-          </p>
-        ) : flow.nodes.length === 0 ? (
+        {flow.nodes.length === 0 ? (
           <p className="mt-3 text-footnote leading-snug text-label2">
             Für {period.label} sind keine Umsätze erfasst. Trag welche unter „Mehr → Umsätze" ein oder
             importiere eine CSV — dann zeigt sich hier, wohin das Geld geflossen ist.
