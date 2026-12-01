@@ -29,21 +29,18 @@ Bauplan der weiteren Phasen: [`docs/all-in-one-plan.md`](docs/all-in-one-plan.md
 
 ### Persönlich
 
-**Übersicht** — Einnahmen, Ausgaben, Saldo und Gespart inkl. Sparquote für den gewählten Zeitraum, dazu die Monatsend-Prognose und der Budget-Stand je Kategorie.
+**Monatsplan** (Startbildschirm „Finanzen“) — je Kalendermonat: Einnahmen − Fixkosten − Prioritäten − Sparen = Puffer, daraus der geplante Betrag pro Tag.
+- Neuer Monat ist aus dem vorigen vorausgefüllt; der erste aus Einnahmen, Fixkosten und Kategorien
+- Lebensbereiche mit Betrag und einzelnen Vorhaben, auf Wunsch teils aus einem Spartopf
+- *Kontostand-Check:* Stand eintragen, abhaken was schon ein- oder abgegangen ist, sehen was pro Tag noch geht
+- *Monatsabschluss:* was übrig ist, bleibt auf dem Konto oder geht mit einem Tipp in einen Spartopf
+- Tracking ist freiwillig; Gebuchtes zählt dann automatisch gegen den Plan
 
-**Analyse** — Sankey-Diagramm vom Einkommen über die Haupt- bis in die Unterkategorien, Donut darunter, Umschalter € / %, Zeitraum als Monat / Quartal / Jahr zum Blättern. Tippen auf einen Knoten zeigt die Buchungen, die darin stecken.
-
-**Umsätze** — Schnellerfassung, Liste, Filter. CSV-Import mit regelbasierter Dubletten-Erkennung (gleicher Betrag + Datum ±3 Tage + normalisierter Text → Review, nie automatisch verworfen); jeder Import bleibt als Batch rückgängig machbar.
-
-**Planung** — sechs Unteransichten:
-- *Ziele* — 50/30/20 (Fixkosten / Freizeit / Sparen) gegen die Einnahmen gemessen
-- *Kaskade* — konfigurierbare Stufen, die das prognostizierte Restgeld der Reihe nach verteilen
-- *Töpfe* — Rücklagen mit Zielbetrag und Befüllreihenfolge
-- *Schulden* — offene Beträge, monatliche Rate, Restlaufzeit als Fortschritt
-- *Fixkosten* — wiederkehrende Ausgaben, Einnahmen und variable Schätzungen
-- *Kategorien* — Haupt- und Unterkategorien, Farbe, Budget, Topf-Zuordnung
-
-**Konten** — Giro, Tagesgeld, Depot etc.; Stand aus den Umsätzen gerechnet. Bargeld ist ein Sonderfall: der Stand wird eingetragen statt gebucht, optional aufgeteilt auf Orte.
+**Mehr** — alles Weitere:
+- *Buchungen* mit CSV-Import und regelbasierter Dubletten-Erkennung (gleicher Betrag + Datum ±3 Tage + normalisierter Text → Review, nie automatisch verworfen); jeder Import bleibt als Batch rückgängig machbar
+- *Analyse* — Sankey und Donut nach Monat, Quartal oder Jahr
+- *Konten, Spartöpfe, Schulden*
+- *Einnahmen & Fixkosten, Verteilung der Sparsumme, Kategorien & Budgets, Ziele 50/30/20*
 
 ### Übergreifend
 
@@ -70,9 +67,9 @@ Zwei Sicherheitsmodelle nebeneinander, beide per RLS:
 | | Tabellen | Policy |
 |---|---|---|
 | Gemeinsam | `settings`, `stores`, `categories`, `units`, `profiles`, `shopping_items`, `expenses`, `settlements` | `authenticated_all` — beide sehen alles |
-| Persönlich | `pf_accounts`, `pf_cash_locations`, `pf_categories`, `pf_transactions`, `pf_import_batches`, `pf_fixed_costs`, `pf_recurring_income`, `pf_variable_estimates`, `pf_monthly_plan`, `pf_pots`, `pf_debts`, `pf_allocation_steps` | `owner_only` — `owner_id = auth.uid()` |
+| Persönlich | `pf_accounts`, `pf_cash_locations`, `pf_categories`, `pf_transactions`, `pf_import_batches`, `pf_fixed_costs`, `pf_recurring_income`, `pf_variable_estimates`, `pf_monthly_plan`, `pf_plan_items`, `pf_pots`, `pf_debts`, `pf_allocation_steps` | `owner_only` — `owner_id = auth.uid()` |
 
-Schema: [`supabase/schema.sql`](supabase/schema.sql) (Gemeinsam) und [`supabase/schema-personal.sql`](supabase/schema-personal.sql) (Persönlich). Beide sind idempotent und rein additiv — mehrfaches Ausführen ist gefahrlos, bestehende Tabellen werden nie umgeschrieben.
+Schema: [`supabase/schema.sql`](supabase/schema.sql) (Gemeinsam), [`supabase/schema-personal.sql`](supabase/schema-personal.sql) (Persönlich) und danach [`supabase/schema-monatsplan.sql`](supabase/schema-monatsplan.sql) (Monatsplan). Alle sind idempotent und additiv; bestehende Tabellen werden nie umgeschrieben. Vor einer Schema-Änderung „Backup jetzt“ ausführen.
 
 ---
 
@@ -82,6 +79,8 @@ Schema: [`supabase/schema.sql`](supabase/schema.sql) (Gemeinsam) und [`supabase/
 npm install
 cp .env.example .env   # VITE_SUPABASE_URL und VITE_SUPABASE_ANON_KEY eintragen
 npm run dev
+npm run lint           # Typprüfung
+npm test               # Tests der Rechenlogik
 ```
 
 ---

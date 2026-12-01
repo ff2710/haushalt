@@ -4,7 +4,7 @@ _Stand: 2026-08-02. Geplant in Cowork OS (Jarvis), gebaut in Claude Code in dies
 
 _Die laufende Fortschritts- und Nächste-Schritte-Notiz bleibt in `Cowork OS/Persönliche Finanzen/Finanztracker.md`. Hier steht seit dem Deploy nur, **welche Phase erledigt ist und wo die Umsetzung vom Plan abgewichen ist** — direkt an der jeweiligen Phase in §4. Ein Bauplan, der verschweigt, dass er an drei Stellen überholt wurde, führt beim nächsten Häppchen in die Irre._
 
-**Phasen 0 bis 3 sind gebaut, gereviewt und live** (Deploy 2026-08-02). Als Nächstes Phase 4.
+**Phasen 0 bis 3 sind gebaut, gereviewt und live** (Deploy 2026-08-02). Statt Phase 4 wurde der **Monatsplan** als Kern von „Persönlich“ gebaut (Dezember 2026, Branch `feat/monatsplan`, noch nicht live; Schema `supabase/schema-monatsplan.sql`). Phase 4 liegt auf Eis. Die Navigation unten in §4 („Unternavigation in Planung“, fünf Tabs) ist überholt: jetzt Einkauf · Split · Finanzen · Mehr.
 
 ## 1. Ziel & Entscheidung
 
