@@ -52,9 +52,10 @@ export const PERSONAL_TABLES = [
   'pf_allocation_steps',
 ] as const
 
-/** Tabellen, die erst mit schema-monatsplan.sql entstehen. Fehlen sie noch,
- *  haben sie auch keinen Inhalt — das Backup VOR der Migration muss gehen. */
-export const TABLES_PENDING_MIGRATION: readonly string[] = ['pf_plan_items']
+/** Tabellen, deren SQL noch aussteht. Fehlen sie, haben sie auch keinen Inhalt
+ *  — das Backup VOR der Migration muss gehen. Nach der Migration wieder leeren,
+ *  sonst fiele eine verschwundene Tabelle nicht mehr auf. */
+export const TABLES_PENDING_MIGRATION: readonly string[] = []
 
 /** Fehlermeldungen "Tabelle/Spalte/Funktion gibt es nicht". */
 export const isMissingSchema = (code: string | undefined): boolean =>

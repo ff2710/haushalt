@@ -11,7 +11,7 @@ Ehemals reine „Haushalts-App", jetzt der **Bau-Stamm für die ultimative pers�
 
 Der alte Finanztracker (`dev-workspace/finanztracker/`) ist reine **Logik-Quelle** zum Portieren, wird nicht weitergebaut.
 
-**Stand (Dezember 2026):** Phasen 0–3 und die Backup-Funktion sind live (`main`). Auf den Branches `ux/umbau` und darauf `feat/monatsplan` liegen UI-Umbau und Monatsplan, noch nicht live. Eine Tab-Leiste: Einkauf · Split · Finanzen · Mehr. „Finanzen“ ist die Monatsübersicht mit dem Monatsplan (Kern); unter „Mehr“ liegt alles Weitere: Tracking (Buchungen, Analyse), Vermögen (Konten, Spartöpfe, Schulden) und „Hinter dem Plan“ (Einnahmen & Fixkosten, Verteilung, Kategorien & Budgets, Ziele 50/30/20). Phase 4 liegt auf Eis. Leitprinzip: Übersichtlichkeit der zentralen Optionen vor Funktionsumfang. Wer nie trackt, sieht nirgends leere Diagramme oder Warnungen. Details je Phase: `docs/all-in-one-plan.md` §4.
+**Stand (Dezember 2026):** Phasen 0–3, die Backup-Funktion, der UI-Umbau und der Monatsplan sind live (`main`; `schema-monatsplan.sql` ist ausgeführt). Eine Tab-Leiste: Einkauf · Split · Finanzen · Mehr. „Finanzen“ ist die Monatsübersicht mit dem Monatsplan (Kern); unter „Mehr“ liegt alles Weitere: Tracking (Buchungen, Analyse), Vermögen (Konten, Spartöpfe, Schulden) und „Hinter dem Plan“ (Einnahmen & Fixkosten, Verteilung, Kategorien & Budgets, Ziele 50/30/20). Phase 4 liegt auf Eis. Leitprinzip: Übersichtlichkeit der zentralen Optionen vor Funktionsumfang. Wer nie trackt, sieht nirgends leere Diagramme oder Warnungen. Details je Phase: `docs/all-in-one-plan.md` §4.
 
 ## Stack & Start
 
