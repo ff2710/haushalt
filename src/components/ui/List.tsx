@@ -78,10 +78,12 @@ const LONG_PRESS_MS = 450
  * Weg gehen (Antippen oeffnet die Zeile, dort steht "Loeschen").
  */
 export function SwipeRow({
-  onDelete, onLongPress, onTap, children, disabled = false, deleteLabel = 'Löschen',
+  onDelete, onLongPress, onSecondaryClick, onTap, children, disabled = false, deleteLabel = 'Löschen',
 }: {
   onDelete: () => void
   onLongPress?: (rect: DOMRect) => void
+  /** Rechtsklick am Rechner. Ohne Angabe gilt `onLongPress`. */
+  onSecondaryClick?: (rect: DOMRect) => void
   onTap?: () => void
   children: ReactNode
   disabled?: boolean
@@ -93,6 +95,12 @@ export function SwipeRow({
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>()
+  /** War die Zeile irgendwann waehrend dieser Geste gesperrt (wird gerade
+   *  verschoben), darf das Loslassen nie loeschen. */
+  const blocked = useRef(false)
+  if (disabled) blocked.current = true
+  /** Liegt gerade ein Finger auf der Zeile? */
+  const touching = useRef(false)
   const start = useRef<{ x: number; y: number } | null>(null)
   /** Nach Wischen oder Long-Press darf der folgende Klick nichts oeffnen. */
   const swallow = useRef(false)
@@ -105,6 +113,8 @@ export function SwipeRow({
 
   const down = (e: ReactPointerEvent) => {
     swallow.current = false
+    blocked.current = disabled
+    touching.current = e.pointerType === 'touch'
     if (e.button !== 0) return
     start.current = { x: e.clientX, y: e.clientY }
     clear()
@@ -148,6 +158,11 @@ export function SwipeRow({
           swallow.current = true
         }}
         onDragEnd={(_: unknown, info: PanInfo) => {
+          // Wird die Zeile gerade verschoben, darf ein schraeger Zug nie loeschen.
+          if (disabled || blocked.current) {
+            settle(0)
+            return
+          }
           const width = box.current?.offsetWidth ?? 360
           if (info.offset.x < -width * 0.6) {
             settle(0)
@@ -156,14 +171,20 @@ export function SwipeRow({
         }}
         onPointerDown={down}
         onPointerMove={move}
-        onPointerUp={clear}
+        onPointerUp={() => {
+          touching.current = false
+          clear()
+        }}
         onPointerLeave={clear}
         onPointerCancel={clear}
         onContextMenu={(e) => {
           e.preventDefault()
-          if (onLongPress && !swallow.current && box.current) {
+          // Langes Druecken meldet sich auf manchen Handys auch so. Rechtsklick
+          // und Menuetaste kommen ohne aufliegenden Finger.
+          const open = touching.current ? onLongPress : (onSecondaryClick ?? onLongPress)
+          if (open && !disabled && !swallow.current && box.current) {
             clear()
-            onLongPress(box.current.getBoundingClientRect())
+            open(box.current.getBoundingClientRect())
           }
         }}
         onClickCapture={(e) => {
