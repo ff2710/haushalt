@@ -17,6 +17,7 @@ import { CameraIcon, PlusIcon, TrashIcon } from '../ui/Icon'
 import PasswordForm from '../Auth/PasswordForm'
 import Segmented from '../ui/Segmented'
 import { theme } from '../../lib/theme'
+import { toggleDiagnostics } from '../ui/ViewportDiagnostics'
 import type { SettingsView } from '../../types'
 
 type View = SettingsView | 'password' | 'reset'
@@ -59,6 +60,7 @@ function Overview({ onNavigate }: { onNavigate: (view: View) => void }) {
   // Backup: laeuft kurz, deshalb ein eigener Zustand statt eines stummen
   // Knopfes. Erfolg wird mit der Zeilenzahl bestaetigt — so sieht man, dass
   // wirklich etwas drin ist.
+  const taps = useRef(0)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -128,6 +130,16 @@ function Overview({ onNavigate }: { onNavigate: (view: View) => void }) {
       <Group>
         <Row title="Abmelden" titleClass="text-negative" onClick={() => void signOut()} />
       </Group>
+
+      <p
+        className="py-2 text-center text-caption text-label2"
+        onClick={() => {
+          taps.current += 1
+          if (taps.current >= 5) toggleDiagnostics()
+        }}
+      >
+        Haushalt
+      </p>
     </>
   )
 }

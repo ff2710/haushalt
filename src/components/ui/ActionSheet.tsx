@@ -38,13 +38,13 @@ function Body({ title, message, actions, cancelLabel = 'Abbrechen', onClose }: O
     'flex min-h-[3.2rem] w-full items-center justify-center px-4 text-center text-body disabled:opacity-40'
 
   return (
-    <div ref={ref} className="fixed inset-0 z-[150] flex items-end justify-center">
+    <div ref={ref} className="frame z-[150] flex items-end justify-center">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onClick={onClose}
-        className="absolute inset-0 bg-black/40"
+        className="frame-backdrop"
       />
       <motion.div
         role="alertdialog"
@@ -54,9 +54,9 @@ function Body({ title, message, actions, cancelLabel = 'Abbrechen', onClose }: O
         animate={{ y: 0 }}
         exit={{ y: '110%' }}
         transition={{ type: 'spring', stiffness: 420, damping: 40 }}
-        className="sheet-surface relative w-full max-w-md px-2 pb-[max(env(safe-area-inset-bottom),0.5rem)]"
+        className="sheet-surface relative flex max-h-full w-full max-w-md flex-col px-2 pb-[max(env(safe-area-inset-bottom),0.5rem)]"
       >
-        <div className="max-h-[70dvh] overflow-y-auto rounded-2xl bg-surface">
+        <div data-scroll className="min-h-0 overflow-y-auto rounded-2xl bg-surface">
           <div className="px-4 py-3 text-center">
             <p id={titleId} className="text-footnote font-semibold text-label2">{title}</p>
             {message && <p className="mt-1 text-footnote text-label2">{message}</p>}
@@ -80,7 +80,7 @@ function Body({ title, message, actions, cancelLabel = 'Abbrechen', onClose }: O
           type="button"
           data-layer-focus
           onClick={onClose}
-          className={`${btn} mt-2 rounded-2xl bg-surface font-semibold text-tint active:bg-fill/15`}
+          className={`${btn} mt-2 flex-none rounded-2xl bg-surface font-semibold text-tint active:bg-fill/15`}
         >
           {cancelLabel}
         </button>

@@ -2,6 +2,81 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+  /* Der sichtbare Ausschnitt, gefuehrt von src/lib/viewport.ts. ALLES, was
+     ueber der App liegt, benutzt diese Klasse — nie eigene Bildschirmmasse. */
+  .frame {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--frame-top, 0px);
+    height: var(--frame-height, 100%);
+  }
+  /* Abdunkelung. Reicht ueber den Rahmen hinaus: waehrend die Tastatur
+     faehrt, soll nirgends die App durchscheinen oder antippbar sein. */
+  .frame-backdrop {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -100vh;
+    bottom: -100vh;
+    background: rgb(0 0 0 / 0.4);
+  }
+  /* Hinweis unten: ueber Tab-Leiste und Plus-Knopf, bei offener Tastatur
+     knapp ueber ihr. */
+  .frame-toast-bottom {
+    bottom: calc(env(safe-area-inset-bottom) + var(--tabbar-h) + 5.25rem);
+  }
+  [data-keyboard] .frame-toast-bottom {
+    bottom: 0.75rem;
+  }
+  /* Inhalt eines Eingabefensters. Solange Platz ist, soll nichts verdeckt
+     sein: mit offener Tastatur entfaellt der Leerraum unten (den
+     Home-Streifen verdeckt sie ohnehin), und die Abstaende ruecken zusammen. */
+  .sheet-body {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 1.5rem);
+  }
+  [data-keyboard] .sheet-body {
+    padding-bottom: 0.5rem;
+  }
+  [data-keyboard] .sheet-body :is(.space-y-5, .space-y-6) > * + * {
+    margin-top: 0.7rem;
+  }
+  /* Ziehgriff und Kopfzeile: mit Tastatur zaehlt jeder Punkt. */
+  [data-keyboard] .sheet-grabber {
+    display: none;
+  }
+  [data-keyboard] .sheet-header {
+    min-height: 2.75rem;
+  }
+  /* Zwei kurze Zeilen einer Gruppe stehen mit Tastatur nebeneinander. */
+  [data-keyboard] .sheet-body .keyboard-pair > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  /* Ohne min-width: 0 beansprucht ein Eingabefeld seine Standardbreite. */
+  [data-keyboard] .sheet-body .keyboard-pair > div > *,
+  [data-keyboard] .sheet-body .keyboard-pair :is(input, select) {
+    min-width: 0;
+  }
+  [data-keyboard] .sheet-body .keyboard-pair :is(input, select) {
+    width: 100%;
+  }
+  [data-keyboard] .sheet-body .keyboard-pair > div > * + * {
+    border-top-width: 0;
+    border-left-width: 1px;
+    border-color: rgb(var(--c-sep));
+  }
+  /* Eine Liste, unter der noch Knoepfe stehen, scrollt fuer sich. */
+  .frame-list-limit {
+    max-height: calc(var(--frame-height, 100%) * 0.46);
+  }
+  [data-keyboard] .sheet-body .keyboard-tight {
+    height: 0.9rem;
+    line-height: 0.9rem;
+  }
+}
+
 @layer base {
   /* Farbrollen. Werte als "R G B", damit Tailwind Deckkraft ergaenzen kann.
      Textfarben erreichen auf `surface` und `bg` mindestens 4,5:1; `label3` ist

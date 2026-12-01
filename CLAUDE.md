@@ -27,6 +27,8 @@ Der alte Finanztracker (`dev-workspace/finanztracker/`) ist reine **Logik-Quelle
 
 - **Hilfe:** alle Erklärtexte in `src/content/help.ts` (Fragezeichen über `components/Help/HelpButton`, Seite „Anleitung & Fragen“). Ändert sich ein Ablauf oder eine Beschriftung, den Text mit ändern.
 - **Darstellung:** Hell/Dunkel über `data-theme` am `<html>` (`lib/theme.ts`, dieselbe Regel als Startskript in `index.html`). Dunkle Werte nur dort bzw. in `index.css` unter `[data-theme='dark']`, nie über `prefers-color-scheme` im CSS.
+- **Bildschirm und Tastatur — eine Quelle, ein Rahmen:** Nur `src/lib/viewport.ts` misst den sichtbaren Ausschnitt. Alles, was über der App liegt, nutzt die CSS-Klasse `.frame` (plus `.frame-backdrop`), nie eigene `fixed inset-0`, `vh`/`dvh` oder `visualViewport`. Im Rahmen gilt: nie höher als er, Kopfzeile mit den Aktionen bleibt stehen, nur die Mitte scrollt und trägt `data-scroll`. `src/lib/viewportRules.test.ts` prüft das. Zum Messen auf einem echten Gerät die Adresse mit `?diagnose` aufrufen, in der App vom Home-Bildschirm in den Einstellungen fünfmal unten auf „Haushalt“ tippen. Änderungen hier immer auf einem echten iPhone testen.
+- **Prüfen:** `npm run lint` (Typen), `npm test`.
 - **Neuigkeiten-Fenster:** Text und Kennung in `src/content/whatsNew.ts`; neue Mitteilung = Text ersetzen und Kennung ändern. Gesehen wird in `profiles.last_seen_notice` gespeichert (`supabase/schema-neuigkeiten.sql`); ohne die Spalte bleibt das Fenster weg.
 - Supabase ist die Quelle der Wahrheit; keine Geschäftslogik doppelt.
 - **Gemeinsam-Tabellen:** RLS `authenticated_all` (Bestand: `settings`, `stores`, `categories`, `shopping_items`, `expenses`, `settlements`).

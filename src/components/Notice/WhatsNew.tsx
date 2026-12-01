@@ -62,12 +62,13 @@ function NoticeDialog({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div ref={layer} className="fixed inset-0 z-[190] flex items-end justify-center bg-black/40 sm:items-center">
+    <div ref={layer} className="frame z-[190] flex items-end justify-center sm:items-center">
+      <div aria-hidden className="frame-backdrop" />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="flex max-h-[calc(100%-max(env(safe-area-inset-top),0.75rem))] w-full max-w-lg flex-col overflow-y-auto rounded-t-[1.25rem] bg-bg shadow-float sm:max-h-[85%] sm:rounded-[1.25rem]"
+        className="relative flex max-h-[calc(100%-max(env(safe-area-inset-top),0.75rem))] w-full max-w-lg flex-col overflow-y-auto rounded-t-[1.25rem] bg-bg shadow-float sm:max-h-[85%] sm:rounded-[1.25rem]"
       >
         <h2
           id={titleId}
@@ -80,6 +81,7 @@ function NoticeDialog({ onDone }: { onDone: () => void }) {
 
         <div
           ref={scroller}
+          data-scroll
           onScroll={check}
           tabIndex={0}
           role="region"

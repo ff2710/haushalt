@@ -25,7 +25,8 @@ export default function ToastHost() {
 
   return (
     <>
-      <div role="alert" className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] z-[200] flex flex-col items-center gap-2 px-4">
+      <div className="frame pointer-events-none z-[200]">
+      <div role="alert" className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] flex flex-col items-center gap-2 px-4">
         <AnimatePresence>
           {errors.map((t) => (
             <motion.button
@@ -43,9 +44,11 @@ export default function ToastHost() {
           ))}
         </AnimatePresence>
       </div>
+      </div>
 
       {/* Ueber der Tab-Leiste und ueber dem Plus-Knopf. */}
-      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+var(--tabbar-h)+5.25rem)] z-[90] flex justify-center px-4">
+      <div className="frame pointer-events-none z-[90]">
+      <div role="status" className="frame-toast-bottom absolute inset-x-0 flex justify-center px-4">
         <AnimatePresence>
           {top && (
             <motion.div
@@ -66,6 +69,7 @@ export default function ToastHost() {
             </motion.div>
           )}
         </AnimatePresence>
+      </div>
       </div>
     </>
   )

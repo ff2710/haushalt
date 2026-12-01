@@ -12,7 +12,7 @@
 // brauchen deshalb keine Zuruecksetz-Effekte.
 
 import {
-  Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode,
+  Fragment, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -40,28 +40,6 @@ export function useDirty(values: unknown): boolean {
   return now !== initial
 }
 
-/** Hoehe, die die Bildschirmtastatur unten verdeckt. */
-function useKeyboardInset(): number {
-  const [inset, setInset] = useState(0)
-  useEffect(() => {
-    const vv = window.visualViewport
-    if (!vv) return
-    const update = () => {
-      // Beim Zoomen ist der sichtbare Ausschnitt auch ohne Tastatur kleiner.
-      const hidden = vv.scale > 1.01 ? 0 : window.innerHeight - vv.height - vv.offsetTop
-      setInset(hidden > 60 ? Math.round(hidden) : 0)
-    }
-    update()
-    vv.addEventListener('resize', update)
-    vv.addEventListener('scroll', update)
-    return () => {
-      vv.removeEventListener('resize', update)
-      vv.removeEventListener('scroll', update)
-    }
-  }, [])
-  return inset
-}
-
 export interface SheetConfirm {
   label: string
   disabled?: boolean
@@ -81,7 +59,8 @@ interface Props {
   /** Ersetzt "Abbrechen" durch einen Zurueck-Knopf (Unterseite im Sheet). */
   onBack?: () => void
   dirty?: boolean
-  /** 'large' reicht bis unter die Statusleiste, 'auto' passt sich an. */
+  /** Standard 'large': fuellt den sichtbaren Bildschirm bis unter die
+   *  Statusleiste. 'auto' waere nur so hoch wie der Inhalt. */
   size?: 'auto' | 'large'
   /** Wechselt das Sheet zwischen Unterseiten, merkt es sich je Schluessel die
    *  Scrollposition. */
@@ -96,7 +75,7 @@ export default function Sheet(props: Props) {
 }
 
 function SheetLayer({
-  title, onClose, children, confirm, cancelLabel = 'Abbrechen', onBack, dirty = false, size = 'auto', page = '',
+  title, onClose, children, confirm, cancelLabel = 'Abbrechen', onBack, dirty = false, size = 'large', page = '',
   busy: working = false,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null)
@@ -107,7 +86,6 @@ function SheetLayer({
   }, [page])
   const present = useIsPresent()
   const controls = useDragControls()
-  const keyboard = useKeyboardInset()
   const titleId = useId()
   const [askDiscard, setAskDiscard] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -154,14 +132,14 @@ function SheetLayer({
   const headerBtn = 'flex min-h-[44px] items-center text-body text-tint disabled:opacity-35'
 
   return (
-    <div ref={ref} className="fixed inset-0 z-[100]">
+    <div ref={ref} className="frame z-[100]">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.2 }}
         onClick={requestClose}
-        className="absolute inset-0 bg-black/40"
+        className="frame-backdrop"
       />
       <motion.div
         role="dialog"
@@ -180,10 +158,9 @@ function SheetLayer({
         onDragEnd={(_: unknown, info: PanInfo) => {
           if (info.offset.y > 90 || info.velocity.y > 600) requestClose()
         }}
-        className="sheet-surface absolute inset-x-0 mx-auto flex max-w-2xl flex-col overflow-hidden rounded-t-[1.25rem] bg-bg shadow-float"
+        className="sheet-surface absolute inset-x-0 bottom-0 mx-auto flex max-w-2xl flex-col overflow-hidden rounded-t-[1.25rem] bg-bg shadow-float"
         style={{
-          bottom: keyboard,
-          maxHeight: `calc(100% - ${keyboard}px - max(env(safe-area-inset-top), 0.75rem))`,
+          maxHeight: 'calc(100% - max(env(safe-area-inset-top), 0.75rem))',
           height: size === 'large' ? '100%' : undefined,
         }}
       >
@@ -197,10 +174,10 @@ function SheetLayer({
             }}
             className="flex-none touch-none px-4"
           >
-            <div className="flex justify-center pt-2" aria-hidden>
+            <div className="sheet-grabber flex justify-center pt-2" aria-hidden>
               <div className="h-[5px] w-9 rounded-full bg-label3" />
             </div>
-            <div className="grid min-h-[3rem] grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <div className="sheet-header grid min-h-[3rem] grid-cols-[1fr_auto_1fr] items-center gap-2">
               <div className="justify-self-start">
                 {onBack ? (
                   <button type="button" onClick={onBack} disabled={busy || working} className={headerBtn}>
@@ -234,10 +211,11 @@ function SheetLayer({
           </div>
           <div
             ref={bodyRef}
+            data-scroll
             onScroll={(e) => scrolled.current.set(page, e.currentTarget.scrollTop)}
             aria-busy={busy || working}
             // Waehrend des Sicherns nichts mehr aendern oder weiterblaettern.
-            className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-1 ${busy || working ? 'pointer-events-none' : ''}`}
+            className={`sheet-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 ${busy || working ? 'pointer-events-none' : ''}`}
           >
             {failed && (
               <p role="alert" className="mb-3 rounded-xl bg-negative/10 px-3 py-2 text-footnote text-negative">

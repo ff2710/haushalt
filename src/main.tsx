@@ -5,8 +5,11 @@ import App from './App'
 import { AuthProvider } from './context/AuthContext'
 import './index.css'
 import { theme } from './lib/theme'
+import { startViewport } from './lib/viewport'
+import ViewportDiagnostics, { diagnosticsWanted } from './components/ui/ViewportDiagnostics'
 
 theme.start()
+startViewport()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -15,6 +18,7 @@ createRoot(document.getElementById('root')!).render(
       <AuthProvider>
         <App />
       </AuthProvider>
+      {diagnosticsWanted() && <ViewportDiagnostics />}
     </MotionConfig>
   </StrictMode>
 )

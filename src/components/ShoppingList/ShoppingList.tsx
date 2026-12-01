@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   KeyboardSensor,
   closestCenter,
   useSensor,
@@ -26,6 +27,8 @@ import ItemSheet from './ItemSheet'
 import GroupSheet from './GroupSheet'
 import SortableItem, { ItemText } from './SortableItem'
 import { CheckCircle } from '../ui/CheckCircle'
+import { activation, wasHeldOnly } from './dragRules'
+import { toastEmitter } from '../../lib/toastEmitter'
 import Page from '../ui/Page'
 import Fab from '../ui/Fab'
 import Menu, { type MenuEntry } from '../ui/Menu'
@@ -72,9 +75,19 @@ export default function ShoppingList() {
   const [viewMenu, setViewMenu]   = useState<DOMRect | null>(null)
   const [rowMenu, setRowMenu]     = useState<{ item: ShoppingItem; rect: DOMRect } | null>(null)
   const [activeId, setActiveId]   = useState<string | null>(null)
+  // Erst wenn der Finger wirklich gezogen hat, darf die Liste selbst scrollen.
+  // Sonst reichte beim Halten am Rand ein Zittern von einem Pixel, und sie
+  // schob den Artikel quer durch die gemeinsame Liste.
+  const movedRef = useRef(false)
+  const [moved, setMoved] = useState(false)
+
+  // Von Hand verschieben ergibt Sinn bei manueller Reihenfolge — oder, in
+  // jeder Sortierung, um einen Artikel in eine andere Gruppe zu ziehen.
+  const canDrag = reordering || sort === 'custom' || mode !== 'all'
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(MouseSensor, { activationConstraint: activation(reordering) }),
+    useSensor(TouchSensor, { activationConstraint: activation(reordering) }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
@@ -114,6 +127,13 @@ export default function ShoppingList() {
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveId(null)
     const { active, over } = event
+    // Nur gehalten, nicht gezogen: das Menue zum Artikel.
+    if (!reordering && !movedRef.current && wasHeldOnly(event.delta)) {
+      const item = items.find((i) => i.id === active.id)
+      const rect = active.rect.current.initial
+      if (item && rect) setRowMenu({ item, rect: rect as DOMRect })
+      return
+    }
     if (!over) return
     const activeIdStr = active.id as string
     const overId      = over.id  as string
@@ -128,6 +148,10 @@ export default function ShoppingList() {
       return
     }
     if (activeIdStr === overId) return
+    if (sort !== 'custom' && !reordering) {
+      toastEmitter.emit('Zum Umsortieren oben rechts „Manuell“ wählen.')
+      return
+    }
 
     const ids      = sourceGroup.items.map((i) => i.id)
     const oldIndex = ids.indexOf(activeIdStr)
@@ -204,6 +228,8 @@ export default function ShoppingList() {
             key={item.id}
             item={item}
             reordering={reordering}
+            canDrag={canDrag}
+            dragging={activeId !== null}
             onOpen={(it) => setEditing({ item: it, partial: false })}
             onMenu={(it, rect) => setRowMenu({ item: it, rect })}
           />
@@ -240,7 +266,18 @@ export default function ShoppingList() {
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
-            onDragStart={(e: DragStartEvent) => setActiveId(e.active.id as string)}
+            autoScroll={reordering || moved}
+            onDragStart={(e: DragStartEvent) => {
+              movedRef.current = false
+              setMoved(false)
+              setActiveId(e.active.id as string)
+            }}
+            onDragMove={({ delta }) => {
+              if (!movedRef.current && !wasHeldOnly(delta)) {
+                movedRef.current = true
+                setMoved(true)
+              }
+            }}
             onDragEnd={handleDragEnd}
             onDragCancel={() => setActiveId(null)}
           >
@@ -288,9 +325,15 @@ export default function ShoppingList() {
                 )
               })}
             </div>
+            {!reordering && sort === 'custom' && items.length > 1 && (
+              <p className="mt-3 px-4 text-footnote text-label2">
+                Zum Verschieben einen Artikel kurz gedrückt halten und ziehen.
+              </p>
+            )}
             <DragOverlay dropAnimation={{ duration: 180, easing: 'ease' }}>
               {activeItem ? (
-                <div className="flex min-h-[3.25rem] items-center rounded-xl bg-surface pr-4 shadow-float">
+                // Sichtbar angehoben: so merkt man, dass sich jetzt ziehen laesst.
+                <div className="flex min-h-[3.25rem] scale-[1.03] items-center rounded-xl bg-surface pr-4 shadow-float ring-1 ring-sep">
                   <span className="flex w-14 flex-none justify-center"><CheckCircle checked={activeItem.is_done} /></span>
                   <span className="flex min-w-0 flex-1 items-center gap-3"><ItemText item={activeItem} /></span>
                 </div>

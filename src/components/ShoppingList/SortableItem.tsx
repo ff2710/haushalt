@@ -1,3 +1,4 @@
+import type React from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useApp } from '../../context/AppContext'
@@ -27,17 +28,31 @@ interface Props {
   item: ShoppingItem
   /** "Reihenfolge bearbeiten": Griffe statt Wischen und Antippen. */
   reordering: boolean
+  /** Verschieben durch Halten und Ziehen ist gerade sinnvoll. */
+  canDrag: boolean
+  /** Irgendein Artikel haengt gerade am Finger. */
+  dragging: boolean
   onOpen: (item: ShoppingItem) => void
   onMenu: (item: ShoppingItem, rect: DOMRect) => void
 }
 
-export default function SortableItem({ item, reordering, onOpen, onMenu }: Props) {
+export default function SortableItem({ item, reordering, canDrag, dragging, onOpen, onMenu }: Props) {
   const { updateItem, removeItem } = useApp()
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: item.id, disabled: !reordering })
+    useSortable({ id: item.id, disabled: !canDrag })
+
+  // Nur Finger und Maus: die Tastatur-Ausloeser lagen sonst auf demselben
+  // Knopf wie "Bearbeiten" und wuerden Enter abfangen. Per Tastatur geht es
+  // ueber "Reihenfolge bearbeiten".
+  const hold = !reordering && canDrag
+    ? {
+        onTouchStart: listeners?.onTouchStart as React.TouchEventHandler | undefined,
+        onMouseDown: listeners?.onMouseDown as React.MouseEventHandler | undefined,
+      }
+    : {}
 
   const row = (
-    <div className="flex min-h-[3.25rem] items-center pr-4">
+    <div {...hold} className="flex min-h-[3.25rem] items-center pr-4">
       {/* Die ganze 44-pt-Flaeche hakt ab, nicht nur der Kreis. */}
       <button
         type="button"
@@ -79,7 +94,14 @@ export default function SortableItem({ item, reordering, onOpen, onMenu }: Props
       {reordering ? (
         <div className="bg-surface">{row}</div>
       ) : (
-        <SwipeRow onDelete={() => removeItem(item)} onLongPress={(rect) => onMenu(item, rect)}>
+        <SwipeRow
+          onDelete={() => removeItem(item)}
+          // Beim Verschieben uebernimmt das Halten auch das Menue.
+          onLongPress={canDrag ? undefined : (rect) => onMenu(item, rect)}
+          onSecondaryClick={(rect) => onMenu(item, rect)}
+          // Solange ein Artikel gezogen wird, wischt und loescht nichts.
+          disabled={dragging}
+        >
           {row}
         </SwipeRow>
       )}
