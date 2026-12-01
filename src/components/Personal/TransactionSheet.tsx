@@ -32,7 +32,9 @@ export default function TransactionSheet({ open, onClose, transaction }: Props) 
     setAmount(transaction ? String(transaction.amount).replace('.', ',') : '')
     setDesc(transaction?.description ?? '')
     setDate(transaction?.date ?? todayISO())
-    setAccount(transaction?.account_id ?? accounts.find((a) => a.is_hub)?.id ?? null)
+    // Nur neue Buchungen bekommen das Hauptkonto: eine bestehende ohne Konto
+    // bleibt ohne, sonst aenderte sich beim Bearbeiten still ein Kontostand.
+    setAccount(transaction ? transaction.account_id : (accounts.find((a) => a.is_hub)?.id ?? null))
     setCat(transaction?.category_id ?? null)
     setBusy(false)
     // Nur beim Oeffnen: ein Nachladen im Hintergrund darf Getipptes nicht
@@ -57,12 +59,13 @@ export default function TransactionSheet({ open, onClose, transaction }: Props) 
       description: description.trim(),
       account_id: accountId,
       category_id: categoryId,
-      import_batch_id: null,
-      source: 'manual' as const,
-      source_ref: null,
     }
 
-    const ok = transaction ? await updateTransaction(transaction.id, payload) : !!(await addTransaction(payload))
+    // Herkunft nur beim Anlegen: beim Bearbeiten bleibt die Buchung in ihrem
+    // CSV-Import, sonst liesse sich dieser nicht mehr vollstaendig zuruecknehmen.
+    const ok = transaction
+      ? await updateTransaction(transaction.id, payload)
+      : !!(await addTransaction({ ...payload, import_batch_id: null, source: 'manual', source_ref: null }))
     setBusy(false)
     // Bei einem Fehler bleibt das Sheet mit allen Eingaben offen.
     if (ok) onClose()
