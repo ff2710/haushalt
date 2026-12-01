@@ -4,6 +4,10 @@ import { MotionConfig } from 'framer-motion'
 import App from './App'
 import { AuthProvider } from './context/AuthContext'
 import './index.css'
+import { startViewport } from './lib/viewport'
+import ViewportDiagnostics, { diagnosticsWanted } from './components/ui/ViewportDiagnostics'
+
+startViewport()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -12,6 +16,7 @@ createRoot(document.getElementById('root')!).render(
       <AuthProvider>
         <App />
       </AuthProvider>
+      {diagnosticsWanted() && <ViewportDiagnostics />}
     </MotionConfig>
   </StrictMode>
 )

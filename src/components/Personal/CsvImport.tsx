@@ -290,7 +290,7 @@ export default function CsvImport({ open, onClose }: Props) {
               )}
             </div>
 
-            <ul className="mt-3 max-h-[46vh] space-y-1.5 overflow-y-auto">
+            <ul className="frame-list-limit mt-3 space-y-1.5 overflow-y-auto">
               {rows.map((r, i) => (
                 <li key={i}>
                   <button

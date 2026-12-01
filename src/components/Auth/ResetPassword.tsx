@@ -13,7 +13,8 @@ export default function ResetPassword() {
   const { signOut } = useAuth()
 
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-bg px-4">
+    <div data-scroll className="frame overflow-y-auto bg-bg">
+    <div className="flex min-h-full items-center justify-center px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)] pt-[max(env(safe-area-inset-top),1.5rem)]">
       <motion.div
         initial={{ opacity: 0, y: 20, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -46,6 +47,7 @@ export default function ResetPassword() {
           </div>
         </div>
       </motion.div>
+    </div>
     </div>
   )
 }

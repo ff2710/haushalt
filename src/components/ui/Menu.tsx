@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence, useIsPresent } from 'framer-motion'
 import { useLayer } from '../../lib/layer'
+import { visibleArea } from '../../lib/viewport'
 
 export type MenuEntry =
   | { header: string }
@@ -42,17 +43,21 @@ function Body({ anchor, entries, label, onClose }: Props & { anchor: DOMRect }) 
   useLayer(ref, onClose, present)
   useLayoutEffect(() => setHeight(list.current?.offsetHeight ?? 0), [])
 
-  const above = anchor.bottom + height + 16 > window.innerHeight && anchor.top > height
+  // Der Ausloeser ist in Bildschirm-Koordinaten gemessen, das Menue liegt im
+  // Rahmen: dessen Oberkante abziehen.
+  const area = visibleArea()
+  const bottomEdge = area.top + area.height
+  const above = anchor.bottom + height + 16 > bottomEdge && anchor.top - area.top > height
   const left = Math.max(12, Math.min(anchor.right - WIDTH, window.innerWidth - WIDTH - 12))
 
   return (
-    <div ref={ref} className="fixed inset-0 z-[120]">
+    <div ref={ref} className="frame z-[120]">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onClick={onClose}
-        className="absolute inset-0 touch-none bg-black/20"
+        className="frame-backdrop touch-none !bg-black/20"
       />
       <motion.div
         ref={list}
@@ -62,14 +67,14 @@ function Body({ anchor, entries, label, onClose }: Props & { anchor: DOMRect }) 
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
         transition={{ duration: 0.16 }}
-        className="sheet-surface absolute max-h-[75dvh] overflow-y-auto rounded-2xl bg-surface py-1 shadow-float"
+        className="sheet-surface absolute max-h-[75%] overflow-y-auto rounded-2xl bg-surface py-1 shadow-float"
         style={{
           width: WIDTH,
           left,
           transformOrigin: above ? 'bottom right' : 'top right',
           ...(above
-            ? { bottom: window.innerHeight - anchor.top + 6 }
-            : { top: anchor.bottom + 6 }),
+            ? { bottom: bottomEdge - anchor.top + 6 }
+            : { top: anchor.bottom + 6 - area.top }),
         }}
       >
         {entries.map((e, i) =>

@@ -247,7 +247,7 @@ function AddItemSheet({ onClose }: { onClose: () => void }) {
             enterKeyHint="enter"
           />
         </Group>
-        <div role="status" className="!mt-1 h-5 px-4 text-footnote font-semibold text-positive">
+        <div role="status" className="keyboard-tight !mt-1 h-5 px-4 text-footnote font-semibold text-positive">
           <AnimatePresence>
             {justAdded && (
               <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -256,7 +256,7 @@ function AddItemSheet({ onClose }: { onClose: () => void }) {
             )}
           </AnimatePresence>
         </div>
-        <Group className="!mt-1">
+        <Group className="keyboard-pair !mt-1">
           <TextRow inline label="Menge" value={quantity} onChange={setQuantity} onKeyDown={handleReturn} inputMode="decimal" />
           <SelectRow label="Einheit" value={unit} onChange={setUnit}>
             <option value="">Keine</option>
