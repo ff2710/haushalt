@@ -158,13 +158,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /** true, sobald der erste Ladevorgang durch ist. */
   const loadedRef = useRef(false)
   const loadSeq = useRef(0)
+  /** Ein Laden mit Ladebild ist noch nicht beendet. */
+  const showingLoad = useRef(false)
 
   /** `silent`: Nachladen im Hintergrund — ohne Ladebild und ohne Meldung;
    *  schlaegt es fehl, bleibt der bisherige Stand stehen. Hat sich waehrend
    *  des Ladens etwas geaendert, wird das Ergebnis verworfen und neu geladen. */
   const loadAll = useCallback(async (silent = false) => {
     const seq = ++loadSeq.current
-    if (!silent) setLoading(true)
+    if (!silent) {
+      showingLoad.current = true
+      setLoading(true)
+    }
     try {
       for (let attempt = 0; attempt < 5; attempt++) {
         const unchanged = writeTracker.watch()
@@ -182,7 +187,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
         const { settings: s, stores: st, categories: cat, items: it, units: un } = initial
         const failed = [s, st, cat, it, un, expensesRes, settlementsRes].some((r) => r.error)
-        if (silent && failed) return
+        if (silent && failed) {
+          // Hat dieser Aufruf ein sichtbares Laden abgeloest, muss er dessen
+          // Ladebild beenden — als Fehler, nicht als Erfolg.
+          if (showingLoad.current) {
+            showingLoad.current = false
+            setLoadError(true)
+            setLoading(false)
+          }
+          return
+        }
 
         if (s.data)   setSettings(s.data as Settings)
         if (st.data)  setStores(st.data as Store[])
@@ -193,6 +207,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (un.data && un.data.length > 0) setUnits(un.data.map((u: { name: string }) => u.name))
         if (s.data) await loadProfilesForSettings(s.data as Settings)
 
+        showingLoad.current = false
         setLoadError(failed)
         setLoading(false)
         loadedRef.current = true
@@ -201,7 +216,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return
       }
     } catch {
-      if (!silent) {
+      if (!silent || showingLoad.current) {
+        showingLoad.current = false
         setLoadError(true)
         setLoading(false)
       }
