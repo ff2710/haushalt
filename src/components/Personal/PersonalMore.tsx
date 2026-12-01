@@ -5,7 +5,10 @@ import Page from '../ui/Page'
 import SettingsButton from '../ui/SettingsButton'
 import { Group, Row } from '../ui/List'
 import { SkeletonBlock } from '../ui/Skeleton'
-import { CalendarIcon, ChartIcon, GearIcon, TransactionsIcon, WalletIcon } from '../ui/Icon'
+import {
+  BalanceArrowsIcon, CalendarIcon, ChartIcon, DashboardIcon, GearIcon, MoneyFlyIcon, SwapIcon,
+  TagIcon, TransactionsIcon, WalletIcon,
+} from '../ui/Icon'
 import Analysis from './Analysis'
 import Transactions from './Transactions'
 import Accounts from './Accounts'
@@ -22,7 +25,7 @@ import PlanningGoals from './PlanningGoals'
 interface PageDef {
   id: string
   title: string
-  Icon?: ComponentType<{ size?: number }>
+  Icon: ComponentType<{ size?: number }>
   Content: ComponentType
 }
 
@@ -38,17 +41,17 @@ const SECTIONS = [
     header: 'Vermögen',
     pages: [
       { id: 'accounts', title: 'Konten', Icon: WalletIcon, Content: Accounts },
-      { id: 'pots', title: 'Spartöpfe', Content: PlanningPots },
-      { id: 'debts', title: 'Schulden', Content: PlanningDebts },
+      { id: 'pots', title: 'Spartöpfe', Icon: MoneyFlyIcon, Content: PlanningPots },
+      { id: 'debts', title: 'Schulden', Icon: BalanceArrowsIcon, Content: PlanningDebts },
     ],
   },
   {
     header: 'Hinter dem Plan',
     pages: [
       { id: 'templates', title: 'Einnahmen & Fixkosten', Icon: CalendarIcon, Content: PlanningBudget },
-      { id: 'distribution', title: 'Verteilung der Sparsumme', Content: PlanningCascade },
-      { id: 'categories', title: 'Kategorien & Budgets', Content: PlanningCategories },
-      { id: 'goals', title: 'Ziele 50/30/20', Content: PlanningGoals },
+      { id: 'distribution', title: 'Verteilung der Sparsumme', Icon: SwapIcon, Content: PlanningCascade },
+      { id: 'categories', title: 'Kategorien & Budgets', Icon: TagIcon, Content: PlanningCategories },
+      { id: 'goals', title: 'Ziele 50/30/20', Icon: DashboardIcon, Content: PlanningGoals },
     ],
   },
 ] as const satisfies readonly { header: string; pages: readonly PageDef[] }[]
@@ -83,9 +86,9 @@ export default function PersonalMore({
     )
   }
 
-  const icon = (Icon?: ComponentType<{ size?: number }>) => (
+  const icon = (Icon: ComponentType<{ size?: number }>) => (
     <span className="flex w-7 flex-none justify-center text-tint" aria-hidden>
-      {Icon && <Icon size={22} />}
+      <Icon size={22} />
     </span>
   )
 
