@@ -33,12 +33,17 @@ export default function PlanningCategories() {
 
   const spentByCategory = useMemo(() => {
     const m = new Map<string, number>()
+    const parentOf = new Map(categories.map((c) => [c.id, c.parent_id]))
+    const add = (id: string, amount: number) => m.set(id, Math.round(((m.get(id) ?? 0) + amount) * 100) / 100)
     for (const t of monthTransactions) {
       if (t.type !== 'expense' || !t.category_id) continue
-      m.set(t.category_id, (m.get(t.category_id) ?? 0) + Number(t.amount))
+      add(t.category_id, Number(t.amount))
+      // Wie im Monatsplan zaehlt eine Unterkategorie zu ihrer Hauptkategorie.
+      const parent = parentOf.get(t.category_id)
+      if (parent) add(parent, Number(t.amount))
     }
     return m
-  }, [monthTransactions])
+  }, [monthTransactions, categories])
 
   const catRows = useMemo(
     () => ({
