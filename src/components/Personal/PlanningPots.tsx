@@ -5,6 +5,8 @@ import { deleteWithUndo } from '../../lib/deleteWithUndo'
 import { Group, Row, SwipeRow } from '../ui/List'
 import AddButton from '../ui/AddButton'
 import EmptyState from '../ui/EmptyState'
+import ActionSheet from '../ui/ActionSheet'
+import { usePotConsequences } from './potLinks'
 import { Bar } from './planningShared'
 import PotSheet from './PotSheet'
 import type { PfPot } from '../../types'
@@ -16,6 +18,8 @@ export default function PlanningPots() {
   const { pots, accounts, deletePot } = usePersonal()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<PfPot | null>(null)
+  const [asking, setAsking] = useState<PfPot | null>(null)
+  const consequencesOf = usePotConsequences()
 
   const show = (pot: PfPot | null) => {
     setEditing(pot)
@@ -57,7 +61,10 @@ export default function PlanningPots() {
             return (
               <SwipeRow
                 key={p.id}
-                onDelete={() => deleteWithUndo(p.id, `Spartopf „${p.name}“ gelöscht`, () => deletePot(p.id))}
+                onDelete={() => {
+                  if (consequencesOf(p.id)) setAsking(p)
+                  else deleteWithUndo(p.id, `Spartopf „${p.name}“ gelöscht`, () => deletePot(p.id))
+                }}
               >
                 <Row
                   title={p.name}
@@ -82,6 +89,13 @@ export default function PlanningPots() {
         </Group>
       )}
 
+      <ActionSheet
+        open={asking !== null}
+        title={`Spartopf „${asking?.name}“ löschen?`}
+        message={asking ? consequencesOf(asking.id) ?? undefined : undefined}
+        onClose={() => setAsking(null)}
+        actions={[{ label: 'Spartopf löschen', destructive: true, onSelect: () => { if (asking) void deletePot(asking.id) } }]}
+      />
       <PotSheet open={open} onClose={() => setOpen(false)} pot={editing} />
     </>
   )

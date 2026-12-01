@@ -86,6 +86,9 @@ interface Props {
   /** Wechselt das Sheet zwischen Unterseiten, merkt es sich je Schluessel die
    *  Scrollposition. */
   page?: string
+  /** Der Aufrufer schreibt gerade (bei keepOpen): nichts schliesst oder
+   *  blaettert. */
+  busy?: boolean
 }
 
 export default function Sheet(props: Props) {
@@ -94,6 +97,7 @@ export default function Sheet(props: Props) {
 
 function SheetLayer({
   title, onClose, children, confirm, cancelLabel = 'Abbrechen', onBack, dirty = false, size = 'auto', page = '',
+  busy: working = false,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -111,7 +115,7 @@ function SheetLayer({
   const busyRef = useRef(false)
 
   const requestClose = () => {
-    if (busyRef.current) return
+    if (busyRef.current || working) return
     if (dirty) {
       ;(document.activeElement as HTMLElement | null)?.blur?.()
       setAskDiscard(true)
@@ -199,12 +203,12 @@ function SheetLayer({
             <div className="grid min-h-[3rem] grid-cols-[1fr_auto_1fr] items-center gap-2">
               <div className="justify-self-start">
                 {onBack ? (
-                  <button type="button" onClick={onBack} disabled={busy} className={headerBtn}>
+                  <button type="button" onClick={onBack} disabled={busy || working} className={headerBtn}>
                     <ChevronRightIcon size={18} className="-ml-1 rotate-180" />
                     Zurück
                   </button>
                 ) : cancelLabel ? (
-                  <button type="button" data-layer-focus onClick={requestClose} className={headerBtn}>
+                  <button type="button" data-layer-focus onClick={requestClose} disabled={working} className={headerBtn}>
                     {cancelLabel}
                   </button>
                 ) : null}
@@ -231,9 +235,9 @@ function SheetLayer({
           <div
             ref={bodyRef}
             onScroll={(e) => scrolled.current.set(page, e.currentTarget.scrollTop)}
-            aria-busy={busy}
+            aria-busy={busy || working}
             // Waehrend des Sicherns nichts mehr aendern oder weiterblaettern.
-            className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-1 ${busy ? 'pointer-events-none' : ''}`}
+            className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-1 ${busy || working ? 'pointer-events-none' : ''}`}
           >
             {failed && (
               <p role="alert" className="mb-3 rounded-xl bg-negative/10 px-3 py-2 text-footnote text-negative">

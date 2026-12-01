@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import Sheet, { SheetHost, useDirty } from '../ui/Sheet'
 import { Group } from '../ui/List'
+import ActionSheet from '../ui/ActionSheet'
+import { usePotConsequences } from './potLinks'
 import { AmountRow, DeleteRow, SelectRow, TextRow, ToggleRow } from '../ui/Fields'
 import { usePersonal } from '../../context/PersonalContext'
 import { parseEuroInput, isBadEuroInput } from '../../lib/amount'
@@ -55,8 +57,16 @@ function Form({ pot, onClose }: Omit<Props, 'open'>) {
     return pot ? updatePot(pot.id, payload) : addPot(payload)
   }
 
+  const [askDelete, setAskDelete] = useState(false)
+  const consequences = usePotConsequences()
+  const linked = pot ? consequences(pot.id) : null
+
   const remove = () => {
     if (!pot) return
+    if (linked) {
+      setAskDelete(true)
+      return
+    }
     deleteWithUndo(pot.id, `Spartopf „${pot.name}“ gelöscht`, () => deletePot(pot.id))
     onClose()
   }
@@ -95,6 +105,17 @@ function Form({ pot, onClose }: Omit<Props, 'open'>) {
           </Group>
         )}
       </div>
+      <ActionSheet
+        open={askDelete}
+        title={`Spartopf „${pot?.name}“ löschen?`}
+        message={linked ?? undefined}
+        onClose={() => setAskDelete(false)}
+        actions={[{
+          label: 'Spartopf löschen',
+          destructive: true,
+          onSelect: () => { if (pot) void deletePot(pot.id).then((ok) => { if (ok) onClose() }) },
+        }]}
+      />
     </Sheet>
   )
 }

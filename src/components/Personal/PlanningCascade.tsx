@@ -10,6 +10,7 @@ import { planTotals } from '../../lib/plan'
 import { deleteWithUndo } from '../../lib/deleteWithUndo'
 import { Group, Row, SwipeRow } from '../ui/List'
 import AddButton from '../ui/AddButton'
+import EmptyState from '../ui/EmptyState'
 import { Bar } from './planningShared'
 import StepSheet from './StepSheet'
 import type { PfAllocationStep } from '../../types'
@@ -29,7 +30,7 @@ const KIND_HINT: Record<string, string> = {
 export default function PlanningCascade() {
   const { fixedCosts, incomes, estimates, pots, debts, allocationSteps, transactions, deleteStep } =
     usePersonal()
-  const { planFor, itemsFor, status } = usePlan()
+  const { planFor, itemsFor, status, loading: planLoading, reload } = usePlan()
 
   const month = todayISO().slice(0, 7)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -111,6 +112,21 @@ export default function PlanningCascade() {
   )
 
   const paused = allocationSteps.filter((s) => !s.active)
+
+  // Solange offen ist, ob es einen Plan gibt, wird nichts verteilt: die
+  // Prognose saehe wie dessen Sparbetrag aus.
+  if (planLoading) {
+    return <p role="status" className="py-10 text-center text-subhead text-label2">Lädt …</p>
+  }
+  if (status === 'error') {
+    return (
+      <EmptyState
+        title="Plan nicht geladen"
+        text="Ohne den Plan ist offen, wie viel zu verteilen ist."
+        action={{ label: 'Erneut laden', onClick: () => void reload() }}
+      />
+    )
+  }
 
   return (
     <div className="space-y-6">

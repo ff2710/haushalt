@@ -4,6 +4,7 @@ import { Group } from '../ui/List'
 import { SelectRow } from '../ui/Fields'
 import { CheckCircle } from '../ui/CheckCircle'
 import { plural } from '../../lib/format'
+import { pending } from '../../lib/pending'
 import { usePersonal } from '../../context/PersonalContext'
 import * as personalService from '../../services/personalService'
 import { parseCsv, parseDate } from '../../lib/csv'
@@ -87,6 +88,9 @@ function Form({ onClose }: { onClose: () => void }) {
     if (!mappingValid || busy) return
     setBusy(true)
     setError('')
+    // Ausstehende Loeschungen zuerst ausfuehren: sonst gaelte eine geloeschte
+    // Buchung noch als Dublette.
+    await pending.flush()
 
     const candidates: ImportRow[] = []
     let skipped = 0
@@ -187,6 +191,7 @@ function Form({ onClose }: { onClose: () => void }) {
         : undefined
       }
       dirty={step !== 'pick'}
+      busy={busy}
       confirm={confirm}
     >
       <div className="space-y-5 pt-2">

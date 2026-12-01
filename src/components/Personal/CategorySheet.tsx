@@ -6,6 +6,7 @@ import { AmountRow, DeleteRow, SelectRow, TextRow } from '../ui/Fields'
 import { isBadEuroInput, parseEuroInput } from '../../lib/amount'
 import { formatAmountInput, plural } from '../../lib/format'
 import { usePersonal } from '../../context/PersonalContext'
+import { usePlan } from '../../context/PlanContext'
 import { PF_CATEGORY_COLORS } from '../../constants'
 import { categoryColorMap } from '../../lib/categoryColors'
 import type { PfCategory, PfCategoryType, PfPlanningBucket } from '../../types'
@@ -52,12 +53,13 @@ const WARN_STEPS = [0.5, 0.7, 0.8, 0.9]
 
 function Form({ onClose, category, type, parentId }: Omit<Props, 'open'>) {
   const { categories, transactions, txError, addCategory, updateCategory, deleteCategory } = usePersonal()
+  const { items: planItems } = usePlan()
 
   const [name, setName] = useState(category?.name ?? '')
   const [color, setColor] = useState<string>(category?.color ?? PF_CATEGORY_COLORS[0])
   const [parent, setParentId] = useState<string | null>(category ? category.parent_id : parentId)
   const [bucket, setBucket] = useState<PfPlanningBucket | null>(category?.planning_bucket ?? null)
-  const [budgetRaw, setBudget] = useState(() => formatAmountInput(category?.monthly_budget))
+  const [budgetRaw, setBudget] = useState(() => formatAmountInput(category?.monthly_budget || null))
   const [warnRatio, setWarn] = useState(Number(category?.warn_ratio ?? 0.8))
   const [askDelete, setAskDelete] = useState(false)
   const dirty = useDirty([name, color, parent, bucket, budgetRaw, warnRatio])
@@ -139,14 +141,21 @@ function Form({ onClose, category, type, parentId }: Omit<Props, 'open'>) {
   const used = category && !txError
     ? transactions.filter((t) => t.category_id === category.id).length
     : null
+  const inPlans = !!category && planItems.some((i) => i.kind === 'area' && i.category_id === category.id)
   const consequences = [
     used === null
       ? 'Gebuchtes bleibt erhalten, verliert aber die Kategorie.'
       : used > 0
         ? `${plural(used, 'Buchung bleibt erhalten, verliert', 'Buchungen bleiben erhalten, verlieren')} aber die Kategorie.`
         : 'Auf diese Kategorie ist nichts gebucht.',
-    'Fixkosten, Einnahmen und Monatspläne behalten ihre Beträge.',
-    hasChildren ? `${plural(children.length, 'Unterkategorie wird zur Hauptkategorie.', 'Unterkategorien werden zu Hauptkategorien.')}` : '',
+    inPlans
+      ? 'Im Monatsplan bleibt der Bereich mit seinem Betrag, aber Gebuchtes zählt nicht mehr dagegen. Beim nächsten Sichern des Plans entsteht wieder eine Kategorie mit seinem Namen.'
+      : '',
+    category?.monthly_budget != null ? 'Das Monatsbudget geht verloren.' : '',
+    'Fixkosten und Einnahmen behalten ihre Beträge.',
+    hasChildren
+      ? `${plural(children.length, 'Unterkategorie wird zur Hauptkategorie', 'Unterkategorien werden zu Hauptkategorien')} ohne Gruppe und zählen dann nicht mehr in 50/30/20.`
+      : '',
   ].filter(Boolean).join(' ')
 
   const kindLabel = effectiveType === 'expense' ? 'Ausgaben' : 'Einnahme'

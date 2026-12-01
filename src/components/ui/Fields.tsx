@@ -1,7 +1,7 @@
 // Formularzeilen fuer gruppierte Listen (<Group>). Jede Beschriftung ist mit
 // ihrem Feld verknuepft.
 
-import { useId, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { isBadEuroInput, parseEuroInput } from '../../lib/amount'
 import { formatAmountInput } from '../../lib/format'
 import { formatDate, todayISO } from '../../lib/utils'
@@ -47,9 +47,11 @@ export function AmountRow({
   label, value, onChange, allowZero = false, inputRef, error, ...rest
 }: InputProps & { label: string; allowZero?: boolean; error?: string | null }) {
   const id = useId()
-  // Reine Nullen nicht anmeckern: so beginnt, wer gerade "0,50" tippt.
-  const bad = isBadEuroInput(value, { allowZero }) && !/^0*[.,]?0*$/.test(value.trim())
-  const message = error ?? (bad ? AMOUNT_HINT : null)
+  // Reine Nullen erst beim Verlassen melden: so beginnt, wer "0,50" tippt.
+  const [left, setLeft] = useState(false)
+  const zero = /^[0.,]+$/.test(value.trim())
+  const bad = isBadEuroInput(value, { allowZero }) && (!zero || left)
+  const message = error ?? (bad ? (zero ? 'Bitte einen Betrag über 0 eintragen oder das Feld leeren.' : AMOUNT_HINT) : null)
   return (
     <div>
       <div className={row}>
@@ -63,7 +65,9 @@ export function AmountRow({
           placeholder={rest.placeholder ?? '0,00'}
           aria-invalid={!!message}
           onChange={(e) => onChange(e.target.value)}
+          onFocus={(e) => { setLeft(false); rest.onFocus?.(e) }}
           onBlur={() => {
+            setLeft(true)
             const n = parseEuroInput(value, { allowZero })
             if (n !== null) onChange(formatAmountInput(n))
           }}
