@@ -1,4 +1,5 @@
-import BottomSheet from '../ui/BottomSheet'
+import Sheet, { SheetHost } from '../ui/Sheet'
+import { plural } from '../../lib/format'
 import { formatDate, formatMoney } from '../../lib/utils'
 import type { PfTransaction } from '../../types'
 
@@ -15,8 +16,7 @@ interface Props {
 
 /**
  * Die Buchungen hinter einem Knoten im Diagramm. In der Referenz ist das ein
- * Seitenpanel; auf dem Telefon ist das BottomSheet der richtige Ort, und das
- * gibt es hier schon.
+ * Seitenpanel; auf dem Telefon ist ein Sheet der richtige Ort.
  */
 export default function BookingsSheet({
   open,
@@ -40,20 +40,12 @@ export default function BookingsSheet({
   }
 
   return (
-    <BottomSheet open={open} onClose={onClose}>
-      <div className="px-5 pt-2">
-        <div className="flex items-center gap-2.5">
-          <span
-            className="h-3.5 w-3.5 shrink-0 rounded-full ring-1 ring-sep"
-            style={{ backgroundColor: color }}
-          />
-          <h2 className="min-w-0 flex-1 truncate text-body font-semibold tracking-[-0.3px] text-label">
-            {title}
-          </h2>
-        </div>
-        <p className="mt-1 text-footnote text-label2">
-          {transactions.length === 1 ? '1 Buchung' : `${transactions.length} Buchungen`} ·{' '}
-          {periodLabel}
+    <SheetHost open={open}>
+      <Sheet title={title} size="large" onClose={onClose} cancelLabel="Schließen">
+      <div className="pt-2">
+        <p className="flex items-center gap-2 text-footnote text-label2">
+          <span aria-hidden className="h-3 w-3 shrink-0 rounded-full ring-1 ring-sep" style={{ backgroundColor: color }} />
+          {plural(transactions.length, 'Buchung', 'Buchungen')} · {periodLabel}
         </p>
         <p className="mt-2 text-title1 font-semibold leading-none tracking-[-0.6px] tabular-nums text-label">
           {sum < 0 ? '+' : ''}
@@ -94,6 +86,7 @@ export default function BookingsSheet({
           ))}
         </div>
       </div>
-    </BottomSheet>
+      </Sheet>
+    </SheetHost>
   )
 }

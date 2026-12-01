@@ -99,7 +99,7 @@ export const PF_CATEGORY_COLORS = [
 export const PF_DEFAULT_ALLOCATION_STEPS = [
   { name: 'Gemeinsam-Pauschale', kind: 'fixed',   amount: 0,    percent: null, position: 0 },
   { name: 'Schuldentilgung',     kind: 'debts',   amount: null, percent: null, position: 1 },
-  { name: 'Töpfe füllen',        kind: 'pots',    amount: null, percent: null, position: 2 },
+  { name: 'Spartöpfe füllen',    kind: 'pots',    amount: null, percent: null, position: 2 },
   { name: 'Altersvorsorge',      kind: 'percent', amount: null, percent: 10,   position: 3 },
   { name: 'Frei verfügbar',      kind: 'rest',    amount: null, percent: null, position: 4 },
 ] as const

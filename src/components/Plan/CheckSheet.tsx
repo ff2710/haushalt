@@ -188,7 +188,7 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
             </span>
           </div>
         )}
-        {txError && <p className="text-footnote text-negative">Die Umsätze sind nicht vollständig geladen.</p>}
+        {txError && <p className="text-footnote text-negative">Die Buchungen sind nicht vollständig geladen.</p>}
         {outdated && (
           <p role="alert" className="text-footnote text-negative">
             Der Tag hat gewechselt. Schließ das Sheet und trag den Stand neu ein.
@@ -275,7 +275,7 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
               itemRow(
                 p,
                 needsOverview(p)
-                  ? 'Mit Topf-Anteil: erst in der Übersicht erledigen'
+                  ? 'Mit Anteil aus Spartopf: erst in der Übersicht erledigen'
                   : p.planned_date ? dayText(p.planned_date) : 'Vorhaben',
                 needsOverview(p),
               ),

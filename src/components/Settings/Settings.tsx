@@ -310,7 +310,7 @@ function ResetView({ onDone }: { onDone: () => void }) {
   return (
     <>
       <p className="px-4 text-body text-label">
-        Alle Einkaufseinträge, Ausgaben, Zahlungen, Läden, Kategorien und Einheiten werden{' '}
+        Alle Einkaufseinträge, Ausgaben, Ausgleiche, Läden, Kategorien und Einheiten werden{' '}
         <strong>unwiderruflich gelöscht</strong>. Profile und Haushaltsverknüpfung bleiben erhalten.
       </p>
       {busy ? (

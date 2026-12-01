@@ -20,13 +20,19 @@ interface Props {
   onSelect: (node: FlowNode) => void
 }
 
-/** Knoten unter dieser Hoehe bekommen keine Beschriftung — sie waeren nicht
- *  lesbar und wuerden die Nachbarn zudecken. In der Kategorieliste unter dem
- *  Donut steht ohnehin jeder Posten mit Betrag. */
-const LABEL_MIN_HEIGHT = 9
-
 const NODE_WIDTH = 9
-const NODE_PADDING = 9
+/** Abstand zwischen zwei Knoten: so haben zweizeilige Etiketten immer Platz —
+ *  auch bei Winzigposten, die sonst unbeschriftet blieben. */
+const NODE_PADDING = 24
+const LABEL_SIZE = 11
+
+/** Breite der Randspalten fuer die Beschriftungen. */
+const marginFor = (width: number) => Math.min(128, Math.round(width * 0.3))
+
+const clip = (name: string, room: number) => {
+  const max = Math.max(6, Math.floor(room / 6.1))
+  return name.length > max ? name.slice(0, max - 1).trimEnd() + '…' : name
+}
 
 export default function SankeyChart({ flow, totals, mode, onSelect }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
@@ -53,18 +59,21 @@ export default function SankeyChart({ flow, totals, mode, onSelect }: Props) {
     // Waechst mit der Zahl der Knoten statt bei einem festen Deckel
     // abzuschneiden — die Seite scrollt ohnehin, und ein gedeckeltes Diagramm
     // mit sechzig Kategorien waere ein Strichmuster.
-    return Math.max(260, max * 42)
+    return Math.max(260, max * (NODE_PADDING + 20))
   }, [flow])
+
+  const margin = marginFor(width)
+  const inner = Math.max(0, width - 2 * margin)
 
   const layout = useMemo(
     () =>
       layoutSankey(flow, {
-        width,
+        width: inner,
         height,
         nodeWidth: NODE_WIDTH,
         nodePadding: NODE_PADDING,
       }),
-    [flow, width, height],
+    [flow, inner, height],
   )
 
   // Hervorheben: der angetippte Knoten, seine Kanten und die Knoten daran.
@@ -94,6 +103,8 @@ export default function SankeyChart({ flow, totals, mode, onSelect }: Props) {
     return `${((n.value / ref) * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`
   }
 
+  const lastColumn = Math.max(0, ...layout.nodes.map((n) => n.column))
+
   const dim = (on: boolean) => (highlighted && !on ? 0.16 : 1)
 
   return (
@@ -103,8 +114,8 @@ export default function SankeyChart({ flow, totals, mode, onSelect }: Props) {
           role="img"
           aria-label={`Geldfluss: Einnahmen ${formatMoney(totals.income)}, Ausgaben ${formatMoney(totals.expense)}. Alle Posten stehen in der Kategorienliste darunter.`}
           width="100%"
-          height={layout.height}
-          viewBox={`0 0 ${width} ${layout.height}`}
+          height={layout.height + 16}
+          viewBox={`${-margin} -8 ${width} ${layout.height + 16}`}
           className="block touch-manipulation"
           onPointerLeave={() => setFocus(null)}
         >
@@ -159,43 +170,36 @@ export default function SankeyChart({ flow, totals, mode, onSelect }: Props) {
             })}
           </g>
 
-          {/* Beschriftungen zuletzt, damit sie ueber den Baendern liegen. Der
-              weisse Umriss (paint-order) ersetzt eine Hinterlegung — der wuerde
-              man sonst die Textbreite ausrechnen muessen. */}
+          {/* Beschriftungen stehen in festen Randspalten neben dem Diagramm —
+              erste Spalte links, letzte rechts, nie auf den Baendern. Nur
+              Zwischenspalten (breite Ansicht) beschriften davor. */}
           <g>
             {layout.nodes.map((n) => {
-              // Der Budget-Knoten bleibt unbeschriftet: er steht mitten im Bild,
-              // wo sein Etikett zwangslaeufig auf den Kategorienamen liegt — und
-              // seine Zahl steht ohnehin als "Einnahmen" in der Kopfzeile.
+              // Der Budget-Knoten bleibt unbeschriftet: seine Zahl steht als
+              // "Einnahmen" in der Kopfzeile.
               if (n.kind === 'budget') return null
-              if (n.y1 - n.y0 < LABEL_MIN_HEIGHT) return null
               const on = highlighted?.nodes.has(n.id) ?? true
-              // Jedes Etikett steht unmittelbar VOR seinem Knoten, also auf der
-              // Seite, aus der das Geld kommt. Nur die erste Spalte hat davor
-              // nichts, deren Etikett steht rechts im eigenen Band. Andernfalls
-              // saessen die Etiketten einer Spalte in der Luecke, in der schon
-              // die der naechsten stehen — bei vier Ebenen ueberlagern sie sich
-              // sonst gegenseitig.
               const first = n.column === 0
-              const x = first ? n.x1 + 6 : n.x0 - 6
+              const last = n.column === lastColumn
+              const x = last && !first ? n.x1 + 6 : n.x0 - 6
               const y = (n.y0 + n.y1) / 2
+              const selectable = n.id !== SURPLUS_ID
               return (
                 <text
                   key={n.id}
-                  x={x}
-                  y={y}
-                  textAnchor={first ? 'start' : 'end'}
-                  dominantBaseline="central"
-                  fontSize={11}
-                  className="pointer-events-none select-none fill-label transition-opacity duration-150"
+                  textAnchor={last && !first ? 'start' : 'end'}
+                  fontSize={LABEL_SIZE}
+                  className={'select-none fill-label transition-opacity duration-150 ' + (selectable ? 'cursor-pointer' : '')}
                   opacity={dim(on)}
                   stroke="rgb(var(--c-surface))"
                   strokeWidth={3}
                   strokeLinejoin="round"
                   paintOrder="stroke"
+                  onClick={selectable ? () => onSelect(n) : undefined}
                 >
-                  {n.name}
-                  <tspan className="fill-label2"> {label(n)}</tspan>
+                  <title>{n.name}</title>
+                  <tspan x={x} y={y - 2}>{clip(n.name, margin)}</tspan>
+                  <tspan x={x} y={y + LABEL_SIZE} className="fill-label2">{label(n)}</tspan>
                 </text>
               )
             })}

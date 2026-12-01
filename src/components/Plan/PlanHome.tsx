@@ -261,7 +261,7 @@ function Overview({
           <div className="mt-4 border-t border-sep pt-4">
             {txError ? (
               <p className="text-footnote text-negative">
-                Die Umsätze sind nicht vollständig geladen, deshalb fehlt der aktuelle Tageswert.
+                Die Buchungen sind nicht vollständig geladen, deshalb fehlt der aktuelle Tageswert.
               </p>
             ) : (
               <>
@@ -354,7 +354,7 @@ function Overview({
       {areas.length > 0 && (
         <Group
           header="Prioritäten"
-          footer={txError ? 'Die Umsätze sind nicht vollständig geladen. Gebuchtes fehlt hier.' : undefined}
+          footer={txError ? 'Die Buchungen sind nicht vollständig geladen. Gebuchtes fehlt hier.' : undefined}
         >
           {areas.map((s) => {
             const planned = s.budget + s.projects.reduce((sum, p) => sum + netAmount(p), 0)

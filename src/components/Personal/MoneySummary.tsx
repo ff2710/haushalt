@@ -1,87 +1,43 @@
 import { formatMoney } from '../../lib/utils'
+import { signedMoney } from '../../lib/planText'
 import type { Cashflow } from '../../lib/cashflow'
 
-// Die fuenf Kennzahlen eines Zeitraums. Steht an einer Stelle, weil Uebersicht
-// und Analyse sie beide zeigen — zwei Fassungen derselben Zahlen wuerden
-// irgendwann auseinanderlaufen, und dann glaubt man der App keine mehr.
-//
-// Gespart und Sparquote stehen bewusst abgesetzt auf eigener Flaeche: sie sind
-// keine vierte Zahl derselben Art, sondern die Folge aus den dreien darueber.
+// Die Kennzahlen eines Zeitraums. "Gespart" ist die Leitzahl; darunter steht,
+// wie sie aus dem Saldo entsteht.
 
-interface Props {
-  flow: Cashflow
-  /** Erklaersatz unter dem Sparen-Kasten. In der Analyse waere er bei jedem
-   *  Zeitraumwechsel im Weg, dort bleibt er weg. */
-  hint?: boolean
-}
+const toneOf = (n: number) => (n > 0 ? 'text-positive' : n < 0 ? 'text-negative' : 'text-label')
 
-export default function MoneySummary({ flow, hint = false }: Props) {
+export default function MoneySummary({ flow }: { flow: Cashflow }) {
   const percent =
     flow.income > 0
       ? `${(flow.savingsRate * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`
-      : '–'
+      : null
+
+  const line = (label: string, value: string, tone = 'text-label', strong = false) => (
+    <div className={`flex items-baseline justify-between gap-3 ${strong ? 'border-t border-sep pt-1.5 font-semibold' : ''}`}>
+      <dt className="text-subhead text-label2">{label}</dt>
+      <dd className={`text-subhead tabular-nums ${tone}`}>{value}</dd>
+    </div>
+  )
 
   return (
     <>
-      <div className="grid grid-cols-3 gap-3">
-        <div>
-          <p className="text-caption text-label2">Einnahmen</p>
-          <p className="mt-0.5 text-body font-semibold tabular-nums text-positive">
-            {formatMoney(flow.income)}
-          </p>
-        </div>
-        <div>
-          <p className="text-caption text-label2">Ausgaben</p>
-          <p className="mt-0.5 text-body font-semibold tabular-nums text-label">
-            {formatMoney(flow.expense)}
-          </p>
-        </div>
-        <div>
-          <p className="text-caption text-label2">Saldo</p>
-          <p
-            className={
-              'mt-0.5 text-body font-semibold tabular-nums ' +
-              (flow.saldo >= 0 ? 'text-positive' : 'text-negative')
-            }
-          >
-            {flow.saldo >= 0 ? '+' : '−'}
-            {formatMoney(Math.abs(flow.saldo))}
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-4 flex items-center gap-4 rounded-2xl bg-fill/10 px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-caption text-label2">{flow.saved >= 0 ? 'Gespart' : 'Entspart'}</p>
-          <p
-            className={
-              'mt-0.5 text-body font-semibold tabular-nums ' +
-              (flow.saved >= 0 ? 'text-label' : 'text-negative')
-            }
-          >
-            {formatMoney(Math.abs(flow.saved))}
-          </p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="text-caption text-label2">Sparquote</p>
-          <p
-            className={
-              'mt-0.5 text-body font-semibold tabular-nums ' +
-              (flow.savingsRate >= 0 ? 'text-label' : 'text-negative')
-            }
-          >
-            {percent}
-          </p>
-        </div>
-      </div>
-
-      {hint && (
-        <p className="mt-1.5 px-1 text-caption2 leading-snug text-label2">
-          {flow.savedDeliberate > 0
-            ? `Übriggebliebenes plus ${formatMoney(flow.savedDeliberate)}, die gezielt angelegt wurden.`
-            : 'Was am Monatsende übrig blieb. Markierst du eine Kategorie im Editor als „Sparen", zählt sie hier mit statt als Ausgabe.'}
-        </p>
-      )}
+      <p className="text-footnote text-label2">{flow.saved >= 0 ? 'Gespart' : 'Mehr ausgegeben als eingenommen'}</p>
+      <p className={`text-title1 font-bold tabular-nums ${flow.saved < 0 ? 'text-negative' : 'text-label'}`}>
+        {formatMoney(Math.abs(flow.saved))}
+        {percent && flow.saved >= 0 && <span className="ml-2 text-subhead font-normal text-label2">{percent} vom Einkommen</span>}
+      </p>
+      <dl className="mt-3 space-y-1.5">
+        {line('Einnahmen', formatMoney(flow.income))}
+        {line('Ausgaben', formatMoney(flow.expense))}
+        {line('Saldo', signedMoney(flow.saldo), toneOf(flow.saldo), true)}
+        {flow.savedDeliberate > 0 && (
+          <>
+            {line('+ gezielt angelegt', formatMoney(flow.savedDeliberate))}
+            {line('= Gespart', signedMoney(flow.saved), toneOf(flow.saved), true)}
+          </>
+        )}
+      </dl>
     </>
   )
 }

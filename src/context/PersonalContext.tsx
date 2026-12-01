@@ -299,7 +299,7 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
 
     if (txRes.error) {
       if (!silent) setTxError(true)
-      loadErr('Umsätze konnten nicht vollständig geladen werden.')
+      loadErr('Buchungen konnten nicht vollständig geladen werden.')
     } else {
       setTxError(false)
       setTransactions(txRes.data ?? [])
@@ -320,7 +320,7 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     if (!debtRes.error) setDebts((debtRes.data ?? []) as PfDebt[])
 
     if (stepRes.error) {
-      loadErr('Kaskade konnte nicht geladen werden.')
+      loadErr('Verteilung konnte nicht geladen werden.')
     } else {
       let steps = (stepRes.data ?? []) as PfAllocationStep[]
       // Ohne Stufen waere die Kaskade eine leere Seite, auf der man nicht
@@ -335,7 +335,7 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
           // 23505 = ein zweites Geraet war schneller. Kein Fehler fuer den
           // Nutzer; Realtime liefert die Stufen gleich nach.
           if (error.code !== '23505') {
-            dbErr('Kaskade konnte nicht angelegt werden.')
+            dbErr('Verteilung konnte nicht angelegt werden.')
             stepsSeeded.current = false
           }
         }
@@ -555,7 +555,7 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
   const addTransaction = useCallback(async (data: PfTransactionInput) => {
     const { data: row, error } = await personalService.addTransaction(data)
     if (error) {
-      dbErr('Umsatz konnte nicht gespeichert werden.')
+      dbErr('Buchung konnte nicht gespeichert werden.')
       return null
     }
     const created = row as PfTransaction
@@ -565,7 +565,7 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
 
   const updateTransaction = useCallback(async (id: string, data: Partial<PfTransactionInput>) => {
     const { error } = await personalService.updateTransaction(id, data)
-    if (error) dbErr('Umsatz konnte nicht geändert werden.')
+    if (error) dbErr('Buchung konnte nicht geändert werden.')
     return !error
   }, [])
 
@@ -711,13 +711,13 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
 
   const addPot = useCallback(async (data: PfPotInput) => {
     const { data: row, error } = await personalService.addPot(data)
-    if (error) dbErr('Topf konnte nicht angelegt werden.')
+    if (error) dbErr('Spartopf konnte nicht angelegt werden.')
     else setPots((a) => upsert(a, row as PfPot).sort(byPriority))
     return !error
   }, [])
   const updatePot = useCallback(async (id: string, data: Partial<PfPotInput>) => {
     const { error } = await personalService.updatePot(id, data)
-    if (error) dbErr('Topf konnte nicht geändert werden.')
+    if (error) dbErr('Spartopf konnte nicht geändert werden.')
     else setPots((a) => a.map((x) => (x.id === id ? { ...x, ...data } : x)).sort(byPriority))
     return !error
   }, [])

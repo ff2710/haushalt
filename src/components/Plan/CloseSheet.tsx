@@ -144,8 +144,8 @@ export default function CloseSheet({ view, onRecheck, onClose }: Props) {
             header="In einen Spartopf legen"
             footer={
               unknown
-                ? 'Beim ersten Abschluss weiß die App nicht, was schon vorher auf dem Konto war. Trag selbst ein, wie viel in den Topf soll. Ohne Eintrag bleibt alles auf dem Konto.'
-                : `Ohne Auswahl bleibt alles auf dem Konto. Der Topfstand steigt um ${formatMoney(close.bookable)}; das Geld überweist du selbst.`
+                ? 'Beim ersten Abschluss weiß die App nicht, was schon vorher auf dem Konto war. Trag selbst ein, wie viel in einen Spartopf soll. Ohne Eintrag bleibt alles auf dem Konto.'
+                : `Ohne Auswahl bleibt alles auf dem Konto. Der Stand des Spartopfs steigt um ${formatMoney(close.bookable)}; das Geld überweist du selbst.`
             }
           >
             {unknown && (

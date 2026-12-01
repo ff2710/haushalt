@@ -189,7 +189,6 @@ export function MonthRow({
         id={id}
         type="month"
         value={value}
-        placeholder="JJJJ-MM"
         onChange={(e) => onChange(e.target.value)}
         className={bare + ' flex-1 text-right'}
       />

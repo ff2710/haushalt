@@ -74,7 +74,7 @@ function Form({ pot, onClose }: Omit<Props, 'open'>) {
           <TextRow label="Name" autoFocus={!pot} value={name} onChange={setName} />
           <AmountRow label="Stand" allowZero value={currentRaw} onChange={setCurrent} />
         </Group>
-        <Group footer="Beides ist freiwillig. Ohne Ziel nimmt der Topf auf, was übrig bleibt.">
+        <Group footer="Beides ist freiwillig. Ohne Ziel nimmt er auf, was übrig bleibt.">
           <AmountRow label="Ziel" placeholder="ohne" value={targetRaw} onChange={setTarget} />
           <AmountRow label="Höchstens je Monat" placeholder="ohne" value={capRaw} onChange={setCap} />
         </Group>

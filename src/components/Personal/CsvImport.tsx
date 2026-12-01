@@ -1,5 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
-import BottomSheet from '../ui/BottomSheet'
+import Sheet, { SheetHost } from '../ui/Sheet'
+import { Group } from '../ui/List'
+import { SelectRow } from '../ui/Fields'
+import { CheckCircle } from '../ui/CheckCircle'
+import { plural } from '../../lib/format'
 import { usePersonal } from '../../context/PersonalContext'
 import * as personalService from '../../services/personalService'
 import { parseCsv, parseDate } from '../../lib/csv'
@@ -34,6 +38,14 @@ function guessColumn(headers: string[], candidates: string[]): number {
 }
 
 export default function CsvImport({ open, onClose }: Props) {
+  return (
+    <SheetHost open={open}>
+      <Form onClose={onClose} />
+    </SheetHost>
+  )
+}
+
+function Form({ onClose }: { onClose: () => void }) {
   const { accounts, importRows } = usePersonal()
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -48,24 +60,6 @@ export default function CsvImport({ open, onClose }: Props) {
   const [accountId, setAcc]   = useState<string | null>(null)
   const [busy, setBusy]       = useState(false)
   const [error, setError]     = useState('')
-
-  const reset = () => {
-    setStep('pick')
-    setFile('')
-    setHeaders([])
-    setRawRows([])
-    setColDate(-1)
-    setColAmt(-1)
-    setColDesc(-1)
-    setRows([])
-    setBusy(false)
-    setError('')
-  }
-
-  const close = () => {
-    reset()
-    onClose()
-  }
 
   const onFile = async (file: File) => {
     setError('')
@@ -149,7 +143,9 @@ export default function CsvImport({ open, onClose }: Props) {
     setStep('review')
     setBusy(false)
     if (skipped > 0) {
-      setError(`${skipped} Zeile(n) ohne erkennbares Datum/Betrag werden übersprungen.`)
+      setError(
+        `${plural(skipped, 'Zeile', 'Zeilen')} ohne erkennbares Datum oder Betrag ${skipped === 1 ? 'wird' : 'werden'} übersprungen.`,
+      )
     }
   }
 
@@ -163,35 +159,46 @@ export default function CsvImport({ open, onClose }: Props) {
     setRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, include: !r.include } : r)))
 
   const runImport = async () => {
-    if (busy || stats.sel === 0) return
+    if (busy || stats.sel === 0) return false
     setBusy(true)
     const batch = await importRows(rows, filename, accountId)
     setBusy(false)
-    if (batch) close()
+    if (batch) onClose()
+    return !!batch
   }
 
   // Ab der Spaltenzuordnung steckt Arbeit drin — ein Tipp daneben darf sie
-  // nicht still verwerfen.
-  return (
-    <BottomSheet open={open} onClose={close} dirty={step !== 'pick'}>
-      <div className="px-5 pt-2">
-        <h2 className="text-body font-semibold tracking-[-0.3px] text-label">
-          Umsätze importieren
-        </h2>
+  // nicht still verwerfen. keepOpen: geschlossen wird erst nach dem Import.
+  const confirm =
+    step === 'map'
+      ? { label: busy ? 'Prüft …' : 'Weiter', disabled: !mappingValid || busy, keepOpen: true, onConfirm: buildReview }
+      : step === 'review'
+        ? { label: busy ? 'Importiert …' : 'Importieren', disabled: busy || stats.sel === 0, keepOpen: true, onConfirm: runImport }
+        : undefined
 
+  return (
+    <Sheet
+      title="CSV importieren"
+      size="large"
+      onClose={onClose}
+      onBack={
+        step === 'review' ? () => { setError(''); setStep('map') }
+        : step === 'map' ? () => { setError(''); setStep('pick') }
+        : undefined
+      }
+      dirty={step !== 'pick'}
+      confirm={confirm}
+    >
+      <div className="space-y-5 pt-2">
         {error && (
-          <p className="mt-3 rounded-2xl bg-warning/10 px-4 py-3 text-footnote leading-snug text-warning">
+          <p role="alert" className="rounded-xl bg-warning/10 px-4 py-3 text-footnote text-warning">
             {error}
           </p>
         )}
 
         {/* ---------- Schritt 1: Datei ---------- */}
         {step === 'pick' && (
-          <>
-            <p className="mt-2 text-footnote leading-snug text-label2">
-              CSV-Datei aus dem Online-Banking auswählen. Nichts wird sofort gespeichert — du
-              siehst vorher jede Zeile.
-            </p>
+          <Group footer="Nichts wird sofort gespeichert, du siehst vorher jede Zeile.">
             <input
               ref={fileInput}
               type="file"
@@ -204,157 +211,79 @@ export default function CsvImport({ open, onClose }: Props) {
               }}
             />
             <button
+              type="button"
               onClick={() => fileInput.current?.click()}
-              className="mt-4 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80"
+              className="min-h-[2.75rem] w-full text-body font-semibold text-tint active:bg-fill/15"
             >
-              Datei auswählen
+              CSV-Datei aus dem Banking wählen
             </button>
-          </>
+          </Group>
         )}
 
         {/* ---------- Schritt 2: Spalten zuordnen ---------- */}
         {step === 'map' && (
           <>
-            <p className="mt-2 truncate text-footnote text-label2">
-              {filename} — {rawRows.length} Zeile(n)
-            </p>
-
-            {[
-              { label: 'Datum',         value: colDate,   set: setColDate,  required: true },
-              { label: 'Betrag',        value: colAmount, set: setColAmt,   required: true },
-              { label: 'Beschreibung',  value: colDesc,   set: setColDesc,  required: false },
-            ].map((f) => (
-              <div key={f.label} className="mt-4">
-                <label className="block text-footnote font-medium text-label2">
-                  {f.label}
-                  {!f.required && <span className="text-label2"> (optional)</span>}
-                </label>
-                <select
-                  value={f.value}
-                  onChange={(e) => f.set(Number(e.target.value))}
-                  className="mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none focus:ring-2 focus:ring-tint"
-                >
-                  <option value={-1}>— nicht zugeordnet —</option>
-                  {headers.map((h, i) => (
-                    <option key={i} value={i}>
-                      {h || `Spalte ${i + 1}`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ))}
-
+            <Group header={`${filename} · ${plural(rawRows.length, 'Zeile', 'Zeilen')}`} footer="Welche Spalte enthält was?">
+              {[
+                { label: 'Datum', value: colDate, set: setColDate },
+                { label: 'Betrag', value: colAmount, set: setColAmt },
+                { label: 'Beschreibung', value: colDesc, set: setColDesc },
+              ].map((f) => (
+                <SelectRow key={f.label} label={f.label} value={String(f.value)} onChange={(v) => f.set(Number(v))}>
+                  <option value="-1">Nicht zugeordnet</option>
+                  {headers.map((h, i) => <option key={i} value={i}>{h || `Spalte ${i + 1}`}</option>)}
+                </SelectRow>
+              ))}
+            </Group>
             {accounts.length > 0 && (
-              <div className="mt-4">
-                <label className="block text-footnote font-medium text-label2">
-                  Konto (optional)
-                </label>
-                <select aria-label="Konto (optional)"
-                  value={accountId ?? ''}
-                  onChange={(e) => setAcc(e.target.value || null)}
-                  className="mt-1.5 w-full rounded-2xl bg-fill/10 px-4 py-3 text-body text-label outline-none focus:ring-2 focus:ring-tint"
-                >
-                  <option value="">— keins —</option>
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <Group>
+                <SelectRow label="Konto" value={accountId ?? ''} onChange={(v) => setAcc(v || null)}>
+                  <option value="">Ohne Konto</option>
+                  {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </SelectRow>
+              </Group>
             )}
-
-            <button
-              onClick={buildReview}
-              disabled={!mappingValid || busy}
-              className="mt-5 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
-            >
-              {busy ? 'Prüfe…' : 'Weiter zur Prüfung'}
-            </button>
           </>
         )}
 
         {/* ---------- Schritt 3: Review ---------- */}
         {step === 'review' && (
-          <>
-            <div className="mt-3 rounded-2xl bg-fill/10 px-4 py-3">
-              <p className="text-footnote text-label2">
-                <span className="font-semibold text-label">{stats.sel}</span> von {stats.total}{' '}
-                Zeilen ausgewählt
-              </p>
-              {stats.dups > 0 && (
-                <p className="mt-0.5 text-caption leading-snug text-warning">
-                  {stats.dups} mögliche Dublette(n) gefunden und vorsorglich abgewählt. Du
-                  entscheidest.
-                </p>
-              )}
-            </div>
-
-            <ul className="mt-3 max-h-[46vh] space-y-1.5 overflow-y-auto">
-              {rows.map((r, i) => (
-                <li key={i}>
-                  <button
-                    onClick={() => toggle(i)}
-                    className={
-                      'flex w-full items-start gap-3 rounded-2xl p-3 text-left transition-colors duration-150 ' +
-                      (r.include ? 'bg-surface shadow-soft' : 'bg-fill/10')
-                    }
-                  >
-                    <span
-                      className={
-                        'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-caption2 font-bold ' +
-                        (r.include
-                          ? 'border-tint bg-tint text-on-tint'
-                          : 'border-label3 text-transparent')
-                      }
-                    >
-                      ✓
+          <Group
+            header={`${stats.sel} von ${plural(stats.total, 'Zeile', 'Zeilen')} ausgewählt`}
+            footer={
+              stats.dups > 0
+                ? `${plural(stats.dups, 'mögliche Dublette', 'mögliche Dubletten')} vorsorglich abgewählt. Du entscheidest.`
+                : undefined
+            }
+          >
+            {rows.map((r, i) => (
+              <button
+                key={i}
+                type="button"
+                role="checkbox"
+                aria-checked={r.include}
+                onClick={() => toggle(i)}
+                className="flex min-h-[3.25rem] w-full items-center gap-3 px-4 py-2 text-left active:bg-fill/15"
+              >
+                <CheckCircle checked={r.include} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-body text-label">{r.description || 'Ohne Beschreibung'}</span>
+                  <span className="block text-footnote text-label2">{formatDate(r.date)}</span>
+                  {r.duplicateOf && (
+                    <span className="block text-footnote text-warning">
+                      Sieht aus wie „{r.duplicateOf.description || 'ohne Beschreibung'}“ vom {formatDate(r.duplicateOf.date)}
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-subhead font-medium text-label">
-                        {r.description || '(ohne Beschreibung)'}
-                      </span>
-                      <span className="mt-0.5 block text-caption text-label2">
-                        {formatDate(r.date)}
-                      </span>
-                      {r.duplicateOf && (
-                        <span className="mt-1 block rounded-lg bg-warning/10 px-2 py-1 text-caption2 leading-snug text-warning">
-                          Sieht aus wie „{r.duplicateOf.description || 'ohne Beschreibung'}" vom{' '}
-                          {formatDate(r.duplicateOf.date)}
-                        </span>
-                      )}
-                    </span>
-                    <span
-                      className={
-                        'shrink-0 text-subhead font-semibold tabular-nums ' +
-                        (r.type === 'income' ? 'text-positive' : 'text-label')
-                      }
-                    >
-                      {r.type === 'income' ? '+' : '−'}
-                      {formatMoney(r.amount)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-
-            <button
-              onClick={runImport}
-              disabled={busy || stats.sel === 0}
-              className="mt-4 w-full rounded-2xl bg-tint py-3.5 text-body font-semibold text-on-tint transition-opacity duration-150 active:opacity-80 disabled:opacity-40"
-            >
-              {busy ? 'Importiere…' : `${stats.sel} Umsätze importieren`}
-            </button>
-            <button
-              onClick={() => setStep('map')}
-              disabled={busy}
-              className="mt-2 w-full rounded-2xl py-3 text-body font-medium text-label2 transition-colors duration-150 active:bg-fill/15"
-            >
-              Zurück
-            </button>
-          </>
+                  )}
+                </span>
+                <span className={'flex-none text-body tabular-nums ' + (r.type === 'income' ? 'text-positive' : 'text-label')}>
+                  {r.type === 'income' ? '+' : '−'}
+                  {formatMoney(r.amount)}
+                </span>
+              </button>
+            ))}
+          </Group>
         )}
       </div>
-    </BottomSheet>
+    </Sheet>
   )
 }

@@ -205,7 +205,7 @@ export function ProjectEditor({
                   <option key={pot.id} value={pot.id}>{pot.name} ({formatMoney(Number(pot.current_amount))})</option>
                 ))}
               </SelectRow>
-              <AmountRow label="Davon aus dem Topf" allowZero disabled={booked} value={project.potText} onChange={(potText) => p.onChange({ potText })} onKeyDown={noSubmit} />
+              <AmountRow label="Aus dem Spartopf" allowZero disabled={booked} value={project.potText} onChange={(potText) => p.onChange({ potText })} onKeyDown={noSubmit} />
             </>
           )}
         </Group>

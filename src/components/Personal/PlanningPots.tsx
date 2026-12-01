@@ -39,7 +39,7 @@ export default function PlanningPots() {
         <Group
           header={`Zusammen ${formatMoney(total)}`}
           action={<AddButton label="Spartopf hinzufügen" onClick={() => show(null)} />}
-          footer="Den Stand trägst du selbst ein. Nur wenn du im Plan etwas aus einem Topf abziehst oder zurücklegst, ändert ihn die App."
+          footer="Den Stand trägst du selbst ein. Nur wenn du im Plan etwas aus einem Spartopf abziehst oder zurücklegst, ändert ihn die App."
         >
           {pots.map((p) => {
             const current = Number(p.current_amount)

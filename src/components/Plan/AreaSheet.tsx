@@ -60,7 +60,7 @@ export default function AreaSheet({ view, areaId, onClose, onEdit }: Props) {
       confirm={{ label: 'Fertig', keepOpen: true, onConfirm: onClose }}
     >
       <div className="space-y-6 pb-2 pt-2">
-        <Group footer={txError ? 'Die Umsätze sind nicht vollständig geladen.' : undefined}>
+        <Group footer={txError ? 'Die Buchungen sind nicht vollständig geladen.' : undefined}>
           <Row title="Monatsbetrag" value={formatMoney(state.budget)} />
           {state.projects.length > 0 && <Row title="Dazu Vorhaben" value={formatMoney(projectSum)} />}
           {!txError && state.trackedOnBudget > 0 && (
