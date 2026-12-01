@@ -43,7 +43,8 @@ export function remainingDays(month: string, date: string): number {
   return daysInMonth(month) - Number(date.slice(8, 10)) + 1
 }
 
-/** Wann ein Posten faellig ist. Ohne Tag gilt der 1.; der 31. wird gekappt. */
+/** Wann ein Posten faellig ist. Ohne Tag steht er beim 1. (Sortierung); der
+ *  31. wird gekappt. */
 export function itemDate(
   item: Pick<PfPlanItem, 'day' | 'day_prev_month'>,
   month: string,
@@ -117,9 +118,12 @@ export const plannedPerDay = (items: Amounts[], month: string): number =>
 type Tickable = Pick<PfPlanItem, 'kind' | 'day' | 'day_prev_month' | 'settled' | 'done'>
 
 /** Vorschlag: Einnahmen, Fixkosten und Sparen gelten ab ihrem Tag als durch.
- *  Lebensbereiche und Vorhaben nie von selbst. */
+ *  Lebensbereiche und Vorhaben nie von selbst. Ohne Tag weiss es niemand, dann
+ *  gilt der vorsichtige Fall: Ausgaben sind noch offen, Einnahmen werden nicht
+ *  noch zusaetzlich erwartet. */
 export function suggestSettled(item: Tickable, month: string, date: string): boolean {
   if (item.kind === 'area' || item.kind === 'project') return false
+  if (item.day === null) return item.kind === 'income'
   return itemDate(item, month) <= date
 }
 
@@ -149,6 +153,8 @@ export interface EarlyIncome {
   amount: number
   /** Wann sie (im laufenden Monat) eingeht. */
   date: string
+  /** Im Plan steht kein Tag. */
+  undated?: boolean
 }
 
 /** Bleibt gleich, egal ob der Folgemonat schon geplant ist. */
@@ -188,6 +194,7 @@ export function earlyIncomes(
       name: i.name,
       amount: Number(i.amount),
       date: itemDate(i, shiftMonth(month, 1)),
+      ...(i.day === null ? { undated: true } : {}),
     }))
 }
 
@@ -283,9 +290,57 @@ export function fixedPaidByArea(
 
 // ── Kontostand-Check ────────────────────────────────────────────────────────
 
-/** Summe der eingetragenen Staende; offene Kreditkartensalden zaehlen ab. */
-export function checkBalance(accounts: Pick<PfCheckAccount, 'amount' | 'is_credit'>[]): number {
-  return euro(sum(accounts, (a) => (a.is_credit ? -cents(a.amount) : cents(a.amount))))
+type Balance = Pick<PfCheckAccount, 'amount' | 'is_credit' | 'pot'>
+
+/** Summe der eingetragenen Staende; offene Kreditkartensalden zaehlen ab.
+ *  Ruecklagen sind kein Teil des Kontostands (siehe reservedAmount). */
+export function checkBalance(accounts: Balance[]): number {
+  return euro(sum(accounts.filter((a) => !a.pot), (a) => (a.is_credit ? -cents(a.amount) : cents(a.amount))))
+}
+
+/** Spartopf-Geld, das auf den gezaehlten Konten liegt und nicht frei ist. */
+export const reservedAmount = (accounts: Balance[]): number =>
+  euro(sum(accounts.filter((a) => a.pot), (a) => cents(a.amount)))
+
+/**
+ * Die Spartoepfe als Eintraege der Kontostand-Momentaufnahme.
+ *
+ * Ob ein Topf auf den gezaehlten Konten liegt: der eigene Antipper; sonst bei
+ * verknuepftem Konto, ob dieses gezaehlt wird; sonst die letzte Antwort. Wurde
+ * noch nie gefragt, zaehlt er als reserviert — nie zu rosig.
+ *
+ * is_credit = true: auch ein noch nicht neu geladenes Geraet zieht den Betrag
+ * dann ab statt ihn dazuzuzaehlen.
+ */
+export function potReserves(
+  pots: { id: string; name: string; current_amount: number; account_id: string | null }[],
+  countedAccounts: string[],
+  /** Fruehere Momentaufnahmen, die juengste zuerst. */
+  history: PfCheckAccount[][],
+  touched: Record<string, boolean>,
+): PfCheckAccount[] {
+  const lastAnswer = (id: string) => {
+    for (const snapshot of history) {
+      const entry = snapshot.find((a) => a.pot && a.account_id === id)
+      if (entry) return entry.counted
+    }
+    return undefined
+  }
+  return pots
+    .filter((p) => cents(p.current_amount) > 0)
+    .map((p) => {
+      const counted =
+        touched[p.id] ??
+        (p.account_id ? countedAccounts.includes(p.account_id) : (lastAnswer(p.id) ?? true))
+      return {
+        account_id: p.id,
+        name: p.name,
+        amount: counted ? Number(p.current_amount) : 0,
+        is_credit: true,
+        pot: true,
+        counted,
+      }
+    })
 }
 
 export interface CheckInput {
@@ -307,6 +362,8 @@ export interface CheckInput {
 
 export interface CheckResult {
   balance: number
+  /** Ruecklagen auf den gezaehlten Konten. */
+  reserved: number
   pendingIncome: number
   openFixed: number
   openPriorities: number
@@ -345,11 +402,13 @@ export function computeCheck(input: CheckInput): CheckResult {
     input.early.filter((e) => earlyReceived(e, date, input.earlyOverrides)),
     (e) => cents(e.amount),
   )
-  const free = balance + pendingIncome - openFixed - priorities - openSavings - earlyForNext
+  const reserved = cents(reservedAmount(input.accounts))
+  const free = balance - reserved + pendingIncome - openFixed - priorities - openSavings - earlyForNext
   const daysLeft = remainingDays(month, date)
 
   return {
     balance: euro(balance),
+    reserved: euro(reserved),
     pendingIncome: euro(pendingIncome),
     openFixed: euro(openFixed),
     openPriorities: euro(priorities),
@@ -445,13 +504,12 @@ const contribution = (fc: PfFixedCost, month: string) =>
 
 function incomeDraft(ri: PfRecurringIncome, amount: number, id: string) {
   return draft(id, 'income', ri.name || 'Einnahme', amount, {
-    day: 1, source_income_id: ri.id, source_amount: amount, category_id: ri.category_id,
+    source_income_id: ri.id, source_amount: amount, category_id: ri.category_id,
   })
 }
 
 function fixedDraft(fc: PfFixedCost, amount: number, categories: PfCategory[], id: string) {
   return draft(id, 'fixed', fc.name, amount, {
-    day: 1,
     group_name: categories.find((c) => c.id === fc.category_id)?.name ?? '',
     source_fixed_cost_id: fc.id,
     source_amount: amount,
@@ -461,7 +519,7 @@ function fixedDraft(fc: PfFixedCost, amount: number, categories: PfCategory[], i
 
 function estimateDraft(e: PfVariableEstimate, id: string) {
   return draft(id, 'fixed', e.name, Number(e.amount), {
-    day: 1, group_name: ESTIMATE_GROUP, source_estimate_id: e.id, source_amount: Number(e.amount),
+    group_name: ESTIMATE_GROUP, source_estimate_id: e.id, source_amount: Number(e.amount),
   })
 }
 
@@ -527,15 +585,42 @@ export function proposeFirstPlan(month: string, t: Templates, newId: NewId): PfP
     }
   }
 
-  items.push(draft(newId(), 'saving', SAVING_NAME, 0, { day: 1 }))
+  items.push(draft(newId(), 'saving', SAVING_NAME, 0))
   return numbered(items)
 }
+
+/** Was die Vorlage eines Postens in diesem Monat ergibt. 0 = zaehlt nicht
+ *  (mehr), null = der Posten hat keine Vorlage. */
+export function templateAmount(
+  i: Pick<PfPlanItem, SourceKey>, month: string, t: Omit<Templates, 'categories'>,
+): number | null {
+  if (i.source_income_id) {
+    const ri = t.incomes.find((x) => x.id === i.source_income_id)
+    return ri ? recurringAmountForMonth(ri, month) : 0
+  }
+  if (i.source_fixed_cost_id) {
+    const fc = t.fixedCosts.find((x) => x.id === i.source_fixed_cost_id)
+    return fc ? contribution(fc, month) : 0
+  }
+  if (i.source_estimate_id) {
+    return Number(t.estimates.find((x) => x.id === i.source_estimate_id)?.amount ?? 0)
+  }
+  return null
+}
+
+/** Vorlagen, die in diesem Monat zaehlen und nicht im Plan stehen — zum
+ *  (Wieder-)Aufnehmen von Hand. */
+export const availableFromTemplates = (
+  month: string, have: PfPlanItemDraft[], t: Templates, newId: NewId,
+): PfPlanItemDraft[] => missingFromTemplates(month, have, new Set(), t, newId)
 
 /**
  * Vorschlag aus dem Vormonat: alles wird uebernommen, ausser erledigten
  * Vorhaben und "nur dieser Monat". Vorlagen (Einnahmen, Fixkosten,
  * Schaetzposten) greifen nur, wo sich an ihnen selbst etwas geaendert hat:
  *  - Vorlage geaendert -> neuer Betrag, sonst bleibt die eigene Anpassung
+ *  - "Betrag nur in diesem Monat" (source_amount = null) -> wieder der Betrag
+ *    der Vorlage
  *  - Vorlage zaehlt in diesem Monat nicht oder gibt es nicht mehr -> faellt weg
  *  - Vorlage zaehlt und fehlt -> kommt dazu, ausser sie wurde bewusst aus
  *    einem Plan entfernt (`dismissed`, siehe dismissedAfterEdit)
@@ -543,21 +628,6 @@ export function proposeFirstPlan(month: string, t: Templates, newId: NewId): PfP
 export function proposeNextPlan(
   month: string, previous: PfPlanItem[], dismissed: string[], t: Templates, newId: NewId,
 ): PfPlanItemDraft[] {
-  const masterAmount = (i: PfPlanItem): number | null => {
-    if (i.source_income_id) {
-      const ri = t.incomes.find((x) => x.id === i.source_income_id)
-      return ri ? recurringAmountForMonth(ri, month) : 0
-    }
-    if (i.source_fixed_cost_id) {
-      const fc = t.fixedCosts.find((x) => x.id === i.source_fixed_cost_id)
-      return fc ? contribution(fc, month) : 0
-    }
-    if (i.source_estimate_id) {
-      return Number(t.estimates.find((x) => x.id === i.source_estimate_id)?.amount ?? 0)
-    }
-    return null
-  }
-
   const sorted = [...previous].sort((a, b) => a.position - b.position)
   const openProjects = sorted.filter((p) => p.kind === 'project' && !p.done && !p.one_off)
   const idMap = new Map<string, string>()
@@ -571,7 +641,7 @@ export function proposeNextPlan(
     if (old.one_off && !shell) continue
     let amount = shell ? 0 : Number(old.amount)
     let sourceAmount = old.source_amount === null ? null : Number(old.source_amount)
-    const master = masterAmount(old)
+    const master = templateAmount(old, month, t)
     if (master !== null) {
       if (master <= 0) continue
       if (sourceAmount === null || cents(master) !== cents(sourceAmount)) amount = master
@@ -593,7 +663,7 @@ export function proposeNextPlan(
   items.push(...missingFromTemplates(month, items, new Set(dismissed), t, newId))
 
   if (!items.some((i) => i.kind === 'saving'))
-    items.push(draft(newId(), 'saving', SAVING_NAME, 0, { day: 1 }))
+    items.push(draft(newId(), 'saving', SAVING_NAME, 0))
   return numbered(items)
 }
 

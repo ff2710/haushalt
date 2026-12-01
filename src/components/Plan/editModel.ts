@@ -34,7 +34,7 @@ export const toEdit = (d: PfPlanItemDraft): EditItem => {
 
 export const newItem = (kind: PfPlanItemKind, position: number, extra: Partial<EditItem> = {}): EditItem => ({
   ...toEdit(toDraft({
-    id: crypto.randomUUID(), kind, name: '', amount: 0, day: kind === 'area' || kind === 'project' ? null : 1,
+    id: crypto.randomUUID(), kind, name: '', amount: 0, day: null,
     day_prev_month: false, group_name: '', one_off: false, category_id: null, parent_id: null,
     pot_id: null, pot_amount: null, planned_date: null, source_fixed_cost_id: null,
     source_income_id: null, source_estimate_id: null, source_amount: null, position,

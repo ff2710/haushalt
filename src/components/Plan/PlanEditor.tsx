@@ -8,15 +8,15 @@ import { useMemo, useState } from 'react'
 import { usePlan } from '../../context/PlanContext'
 import { usePersonal } from '../../context/PersonalContext'
 import {
-  daysInMonth, dismissedAfterEdit, netAmount, perDay, planTotals, proposeFirstPlan,
-  proposeNextPlan, toDraft,
+  availableFromTemplates, daysInMonth, dismissedAfterEdit, netAmount, perDay, planTotals,
+  proposeFirstPlan, proposeNextPlan, templateAmount, toDraft,
 } from '../../lib/plan'
 import { monthName, signedMoney } from '../../lib/planText'
 import { isBadEuroInput, parseEuroInput } from '../../lib/amount'
 import { formatAmountInput, plural } from '../../lib/format'
 import { formatMoney } from '../../lib/utils'
 import Sheet, { useDirty } from '../ui/Sheet'
-import { Group } from '../ui/List'
+import { Group, Row } from '../ui/List'
 import AddButton from '../ui/AddButton'
 import { ChevronRightIcon } from '../ui/Icon'
 import { AreaEditor, ItemEditor, ProjectEditor } from './PlanItemEditors'
@@ -78,6 +78,24 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
   const drafts = items.map(toNumbers)
   const totals = planTotals(drafts)
   const daily = perDay(totals.buffer, daysInMonth(month)) as number
+
+  const templates = { incomes, fixedCosts, estimates, categories }
+  // Aus "Einnahmen & Fixkosten", aber nicht (mehr) in diesem Plan.
+  const available = availableFromTemplates(month, drafts, templates, () => crypto.randomUUID())
+  const masterOf = (i: EditItem) => templateAmount(i, month, templates) || null
+  const templateLink = (i: EditItem) => {
+    const master = masterOf(i)
+    if (master === null) return null
+    return { source: start.drafts.find((d) => d.id === i.id)?.source_amount ?? master }
+  }
+  /** Sagt an der Zeile, ob ein abweichender Betrag in neuen Plaenen bleibt. */
+  const amountNote = (i: EditItem) => {
+    const master = masterOf(i)
+    if (master === null) return i.one_off ? 'nur dieser Monat' : ''
+    const differs = Math.round(toNumbers(i).amount * 100) !== Math.round(master * 100)
+    if (i.source_amount === null || i.one_off) return differs ? 'Betrag nur dieser Monat' : ''
+    return differs ? `bleibt so in neuen Plänen (Vorlage ${formatMoney(master)})` : ''
+  }
 
   const update = (id: string, patch: Partial<EditItem>) =>
     setItems((list) => list.map((i) => (i.id === id ? { ...i, ...patch } : i)))
@@ -148,6 +166,7 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
         ) : (
           <ItemEditor
             item={current}
+            template={templateLink(current)}
             groups={[...new Set(items.filter((i) => i.kind === 'fixed' && i.group_name).map((i) => i.group_name))]}
             onChange={(patch) => update(current.id, patch)}
             onRemove={removeCurrent}
@@ -222,7 +241,7 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
         <section>
           {heading('Einnahmen', totals.income, { label: 'Einnahme hinzufügen', onClick: () => add(newItem('income', items.length)) }, 'planen')}
           {of('income').length > 0 && (
-            <Group>{of('income').map((i) => line(i, dayLabel(i), () => setView({ type: 'item', id: i.id })))}</Group>
+            <Group>{of('income').map((i) => line(i, [dayLabel(i), amountNote(i)].filter(Boolean).join(' · '), () => setView({ type: 'item', id: i.id })))}</Group>
           )}
         </section>
 
@@ -233,7 +252,7 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
               <Group key={group || '-'} header={group || (fixedGroups.length > 1 ? 'Ohne Gruppe' : undefined)}>
                 {of('fixed')
                   .filter((i) => i.group_name === group)
-                  .map((i) => line(i, [dayLabel(i), i.one_off ? 'nur dieser Monat' : ''].filter(Boolean).join(' · '), () => setView({ type: 'item', id: i.id })))}
+                  .map((i) => line(i, [dayLabel(i), amountNote(i)].filter(Boolean).join(' · '), () => setView({ type: 'item', id: i.id })))}
               </Group>
             ))}
           </div>
@@ -264,6 +283,22 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
             {of('saving').map((i) => line(i, dayLabel(i), () => setView({ type: 'item', id: i.id })))}
           </Group>
         </section>
+
+        {available.length > 0 && (
+          <section>
+            <Group header="Nicht in diesem Plan" footer="Aus „Einnahmen & Fixkosten“. Antippen nimmt den Posten in diesen Plan auf.">
+              {available.map((d) => (
+                <Row
+                  key={(d.source_income_id ?? d.source_fixed_cost_id ?? d.source_estimate_id) as string}
+                  title={d.name}
+                  subtitle={d.kind === 'income' ? 'Einnahme' : 'Fixkosten'}
+                  value={formatMoney(d.amount)}
+                  onClick={() => setItems((list) => [...list, toEdit({ ...d, position: list.length })])}
+                />
+              ))}
+            </Group>
+          </section>
+        )}
       </div>
         </>
       )}

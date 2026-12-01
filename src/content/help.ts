@@ -35,7 +35,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     what: '„Geplant pro Tag“ ist dein Puffer geteilt durch die Tage des Monats. Er hängt nur am Plan. „noch … pro Tag“ erscheint im laufenden Monat, sobald du einen Kontostand eingetragen hast, und rechnet mit diesem Stand.',
     daily: [
       'Der geplante Wert ist deine Orientierung für alles, was nicht schon im Plan steht.',
-      'Der aktuelle Wert: Kontostand plus noch erwartete Einnahmen, minus offene Fixkosten, Prioritäten und Sparsumme, minus schon eingegangenes Geld für den nächsten Monat. Das Ergebnis wird durch die Tage vom Eintragstag bis zum Monatsende geteilt, diese beiden mitgezählt.',
+      'Der aktuelle Wert: Kontostand minus Rücklagen auf diesen Konten, plus noch erwartete Einnahmen, minus offene Fixkosten, Prioritäten und Sparsumme, minus schon eingegangenes Geld für den nächsten Monat. Das Ergebnis wird durch die Tage vom Eintragstag bis zum Monatsende geteilt, diese beiden mitgezählt.',
       'Er gilt für den Tag, an dem du den Stand eingetragen hast. Für einen frischen Wert trägst du den Stand neu ein.',
     ],
     related: ['kontostand', 'planen'],
@@ -45,10 +45,11 @@ export const HELP: Record<HelpId, HelpTopic> = {
     what: 'Beim ersten Mal füllt die App den Plan aus deinen Einnahmen, Fixkosten, Schätzposten und Kategorien vor. Jeder weitere neue Monat entsteht aus dem Plan davor. Erledigte Vorhaben werden nicht übernommen.',
     daily: [
       'Ab dem 25. bietet „Finanzen“ an, den nächsten Monat zu planen. Ändern kannst du einen Plan über „Ändern“ oben rechts.',
-      'Beträge änderst du direkt in der Liste. Tipp auf einen Namen für Tag, Gruppe und mehr. Prüf auch die Tage: Vorausgefüllt ist beim ersten Mal der 1.',
+      'Beträge änderst du direkt in der Liste. Tipp auf einen Namen für Tag, Gruppe und mehr. Beim ersten Plan sind die Tage noch leer.',
       'Was du in einem Plan änderst, gilt auch in den folgenden neuen Plänen weiter, bis du es wieder änderst oder sich bei „Einnahmen & Fixkosten“ der Betrag ändert.',
-      'Soll etwas nur diesen Monat anders sein, ändere den Betrag und schalte beim Posten „Nur in diesem Monat“ ein. Stammt er aus „Einnahmen & Fixkosten“, kommt er im nächsten neuen Plan mit dem Betrag von dort zurück; Tag und „Kommt schon im Vormonat“ stellst du dann neu ein. Selbst angelegte Posten mit diesem Schalter fallen weg.',
-      'Achtung bei „Aus dem Plan entfernen“: Einen Posten aus „Einnahmen & Fixkosten“ schlägt die App danach auch später nicht mehr vor.',
+      'Soll ein Betrag aus „Einnahmen & Fixkosten“ nur diesen Monat anders sein, schalte beim Posten „Betrag nur in diesem Monat“ ein. Neue Pläne nehmen dann wieder den Betrag von dort; Tag und Gruppe bleiben. Ohne den Schalter steht an der Zeile, dass dein Betrag so bleibt.',
+      'Bei selbst angelegten Posten heißt der Schalter „Nur in diesem Monat“: Sie fehlen dann im nächsten neuen Plan.',
+      'Einen entfernten Posten aus „Einnahmen & Fixkosten“ schlagen neue Pläne nicht mehr vor. Unter „Nicht in diesem Plan“ nimmst du ihn mit einem Tipp wieder auf.',
       'Kommt Geld schon kurz vor Monatsbeginn, schalte bei der Einnahme „Kommt schon im Vormonat“ ein.',
       'Erst „Sichern“ speichert.',
     ],
@@ -90,8 +91,9 @@ export const HELP: Record<HelpId, HelpTopic> = {
     what: 'Damit rechnet die App aus, was für den Rest des Monats frei ist. Buchungen sind dafür nicht nötig, machen den Wert aber genauer.',
     daily: [
       'Trag den aktuellen Stand aus deiner Banking-App ein. Beim ersten Mal ist dein Hauptkonto vorgeschlagen, danach deine letzte Auswahl; weitere Konten stehen unter „Weitere Konten“. Bei einer Kreditkarte trägst du den offenen Betrag ein, er wird abgezogen. Ein Konto im Minus markierst du mit „Im Minus“.',
-      'Nimm keine Konten dazu, auf denen deine Rücklagen für Spartöpfe liegen, sonst gelten sie als frei. Wähl möglichst jeden Monat dieselben Konten.',
-      'Prüf alle Haken. Die App hakt nach den Tagen im Plan vor, und die stehen oft noch auf dem 1.',
+      'Unter „Rücklagen auf diesen Konten“ stehen deine Spartöpfe. Was eingeschaltet ist, zählt nicht als frei. Hat ein Topf ein Konto, richtet sich der Schalter danach, ob du das Konto mitzählst. Ohne Konto ist er beim ersten Mal an, danach wie zuletzt. Liegt das Geld woanders, schalte ihn aus.',
+      'Wähl möglichst jeden Monat dieselben Konten.',
+      'Prüf alle Haken. Die App hakt nach den Tagen im Plan vor. Ohne Tag bleiben Fixkosten und Sparen offen, und Einnahmen gelten als schon eingegangen.',
       '„Schon abgebucht“: Ohne Haken bleibt der Betrag reserviert. Das gilt auch für Schätzposten, bei denen du den Haken herausnimmst, solange das Geld noch nicht ausgegeben ist.',
       '„Schon eingegangen“: Ohne Haken rechnet die App damit, dass das Geld noch kommt. Ist es schon auf dem Konto, setz unbedingt den Haken, sonst zählt es doppelt. Bei Geld für den nächsten Monat würde es sonst als frei gelten. Dort erscheint es nur, wenn bei der Einnahme „Kommt schon im Vormonat“ eingeschaltet ist.',
       'Hast du aus einem Bereich schon etwas ausgegeben, aber nicht gebucht, bleibt trotzdem der ganze Bereich reserviert. Der Tageswert ist dann eher zu niedrig. Ist er negativ, reicht das Geld nach dieser Rechnung nicht.',
@@ -105,7 +107,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
       'Findest du keinen Knopf dafür, blätter oben links auf den Monat und tipp dort auf „… abschließen“. Anfang des Monats wird der Vormonat nur dann direkt angeboten, wenn du dort einen Kontostand eingetragen hattest.',
       'Trag den Stand vom Monatsletzten ein, nicht den von einem späteren Tag, und nimm dieselben Konten wie sonst.',
       'Was übrig ist, bleibt auf dem Konto. Wenn du magst, legst du den ganzen übrigen Betrag mit einem Tipp in einen Spartopf. Die App erhöht nur dessen Stand.',
-      'Überweise das Geld dann wirklich auf ein Konto, das du beim Kontostand nicht mitzählst. Sonst gilt es dort weiter als frei, und du könntest es ein zweites Mal in einen Topf legen.',
+      'Überweisen musst du selbst. Bleibt das Geld auf einem Konto, das du beim Kontostand mitzählst, lass den Spartopf dort unter „Rücklagen“ eingeschaltet. Sonst gilt es weiter als frei, und du könntest es ein zweites Mal in einen Topf legen.',
       'Geld, das schon vorher da war, zeigt die App getrennt. Gibt es keinen früheren Monatsendstand, kennt sie diesen Betrag nicht; dann trägst du selbst ein, wie viel in den Topf soll.',
       'Einen Abschluss kannst du zurücknehmen. Ist ein späterer Monat schon abgeschlossen, nimmst du zuerst dessen Abschluss zurück.',
     ],
@@ -147,7 +149,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     daily: [
       'Leg Name und Stand fest, auf Wunsch auch ein Ziel.',
       'Die App ändert den Stand nur, wenn du bei einem erledigten Vorhaben den Anteil abziehen lässt oder das zurücknimmst, und wenn du beim Monatsabschluss etwas hineinlegst oder zurückholst.',
-      'Halte das Geld dafür möglichst auf einem Konto, das du beim Kontostand nicht mitzählst.',
+      'Trag beim Topf ein, auf welchem Konto das Geld liegt. Dann weiß der Kontostand-Eintrag, ob er es abziehen muss.',
     ],
     related: ['vorhaben', 'abschluss', 'verteilung'],
   },
@@ -165,10 +167,10 @@ export const HELP: Record<HelpId, HelpTopic> = {
     what: 'Deine regelmäßigen Einnahmen, festen Ausgaben und Schätzposten. Daraus füllt die App neue Monatspläne vor.',
     daily: [
       'Änderst du hier einen Betrag, übernimmt ihn der nächste neu angelegte Plan. Pausierst oder löschst du einen Eintrag, fehlt er dort. Name, Kategorie und Gruppe bereits geplanter Posten bleiben. Gespeicherte Pläne ändern sich nicht.',
-      'Posten, die du aus einem Plan entfernt hast, schlägt die App auch nach einer Änderung hier nicht wieder vor.',
+      'Posten, die du aus einem Plan entfernt hast, stehen beim Planen unter „Nicht in diesem Plan“. Von allein kommen sie nicht zurück.',
       'Die App erkennt nicht, ob ein selbst im Plan angelegter Posten derselbe ist wie ein neuer Eintrag hier. Trägst du ihn nach, lösch im nächsten Plan den von Hand angelegten, sonst zählt er doppelt.',
-      'Einen Tag kann man hier nicht eintragen; vorausgefüllt ist im Plan der 1. Stell ihn dort ein. Das gilt auch für verteilte Quartals- oder Jahreskosten, die gar nicht monatlich abgebucht werden.',
-      'Schätzposten sind grobe Beträge für Ausgaben, die schwanken. Beim Kontostand werden sie wie Fixkosten nach ihrem Tag vorgehakt. Ist das Geld noch nicht ausgegeben, nimm den Haken heraus.',
+      'Einen Tag kann man hier nicht eintragen; im Plan ist er zuerst leer. Stell ihn dort ein, er wird in die nächsten Pläne übernommen. Verteilte Quartals- oder Jahreskosten, die gar nicht monatlich abgebucht werden, kannst du ohne Tag lassen.',
+      'Schätzposten sind grobe Beträge für Ausgaben, die schwanken. Beim Kontostand zählen sie wie Fixkosten. Ist das Geld noch nicht ausgegeben, lass den Haken weg.',
     ],
     related: ['planen', 'kontostand'],
   },
@@ -205,7 +207,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
 
 export const FIRST_STEPS: string[] = [
   'Optional vorab: unter „Mehr → Einnahmen & Fixkosten“ eintragen, was jeden Monat kommt und geht, und unter „Mehr → Konten“ dein Hauptkonto markieren.',
-  'Unter „Finanzen“ auf „Plan erstellen“ tippen, Beträge und Tage prüfen (vorausgefüllt ist der 1.), „Sichern“.',
+  'Unter „Finanzen“ auf „Plan erstellen“ tippen, Beträge prüfen, Tage eintragen, „Sichern“.',
   'Wann immer du willst: „Kontostand eintragen“ und die Haken prüfen.',
   'Ab dem 25. den nächsten Monat planen, am Monatsende den alten abschließen.',
 ]
@@ -225,15 +227,15 @@ export const FAQ: { question: string; answer: string }[] = [
   },
   {
     question: 'Warum wirkt der Tagesbetrag zu niedrig?',
-    answer: 'Offene Fixkosten, Prioritäten und die Sparsumme sind reserviert, schon eingegangenes Geld für den nächsten Monat wird abgezogen. Prüf, ob alles Bezahlte abgehakt ist. Ausgaben aus Prioritäten, die du nicht gebucht hast, werden praktisch doppelt berücksichtigt: Der Kontostand ist schon niedriger, der Bereich bleibt voll reserviert.',
+    answer: 'Offene Fixkosten, Prioritäten, die Sparsumme und eingeschaltete Rücklagen sind reserviert, schon eingegangenes Geld für den nächsten Monat wird abgezogen. Prüf, ob alles Bezahlte abgehakt ist und ob unter „Rücklagen“ nur Töpfe an sind, deren Geld auf den gezählten Konten liegt. Ausgaben aus Prioritäten, die du nicht gebucht hast, werden praktisch doppelt berücksichtigt: Der Kontostand ist schon niedriger, der Bereich bleibt voll reserviert.',
   },
   {
     question: 'Warum wirkt der Tagesbetrag zu hoch?',
-    answer: 'Prüf: Ist unter „Schon abgebucht“ etwas abgehakt, das noch nicht abgebucht ist? Fehlt unter „Schon eingegangen“ ein Haken bei Geld, das schon da ist? Zählst du ein Konto mit Rücklagen mit? Fehlt „Im Minus“ oder die Kreditkarte? Ist ein Bereich als aufgebraucht abgehakt, aus dem noch Ausgaben kommen? Fehlt ein Posten im Plan?',
+    answer: 'Prüf: Ist unter „Schon abgebucht“ etwas abgehakt, das noch nicht abgebucht ist? Fehlt unter „Schon eingegangen“ ein Haken bei Geld, das schon da ist? Ist unter „Rücklagen“ ein Spartopf ausgeschaltet, dessen Geld auf einem gezählten Konto liegt? Fehlt „Im Minus“ oder die Kreditkarte? Ist ein Bereich als aufgebraucht abgehakt, aus dem noch Ausgaben kommen? Fehlt ein Posten im Plan?',
   },
   {
     question: 'Ich habe meine Fixkosten geändert, im Plan steht noch der alte Betrag.',
-    answer: 'Gespeicherte Pläne ändern sich nicht von allein; passe sie über „Ändern“ an. Neu angelegte Pläne übernehmen den neuen Betrag, außer bei Posten, die du aus einem Plan entfernt hattest.',
+    answer: 'Gespeicherte Pläne ändern sich nicht von allein; passe sie über „Ändern“ an. Neu angelegte Pläne übernehmen den neuen Betrag, außer bei Posten, die du aus einem Plan entfernt hattest. Die findest du beim Planen unter „Nicht in diesem Plan“.',
   },
   {
     question: 'Kann ich zwischen heller und dunkler Ansicht wechseln?',

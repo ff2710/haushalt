@@ -10,7 +10,7 @@ import { usePlan } from '../../context/PlanContext'
 import { usePersonal } from '../../context/PersonalContext'
 import type { MonthView } from '../../lib/planView'
 import {
-  computeCheck, fixedPaidByArea, lastDay, netAmount, itemDate, shiftMonth, trackedByArea,
+  computeCheck, fixedPaidByArea, lastDay, netAmount, itemDate, potReserves, shiftMonth, trackedByArea,
 } from '../../lib/plan'
 import { dayText, monthName, signedMoney } from '../../lib/planText'
 import { parseEuroInput } from '../../lib/amount'
@@ -36,7 +36,7 @@ interface Entry {
 
 export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
   const { plans, saveCheck } = usePlan()
-  const { accounts, transactions, categories, txError } = usePersonal()
+  const { accounts, pots, transactions, categories, txError, potError } = usePersonal()
   const plan = view.plan!
   const { month } = view
   const closing = mode === 'close'
@@ -63,7 +63,8 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
   const [entries, setEntries] = useState<Record<string, Entry>>({})
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [touchedEarly, setTouchedEarly] = useState<Record<string, boolean>>({})
-  const dirty = useDirty([selected, entries, touched, touchedEarly])
+  const [touchedPots, setTouchedPots] = useState<Record<string, boolean>>({})
+  const dirty = useDirty([selected, entries, touched, touchedEarly, touchedPots])
 
   // Ueber Mitternacht offen: die Staende sind von gestern.
   const [openedOn] = useState(todayISO)
@@ -87,6 +88,16 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
     }
   })
   const complete = chosen.length > 0 && values.every((v) => v !== null)
+  const reserves = potReserves(
+    pots,
+    chosen.map((a) => a.id),
+    plans
+      .filter((p) => p.year_month <= month)
+      .sort((a, b) => b.year_month.localeCompare(a.year_month))
+      .map((p) => p.check_accounts),
+    touchedPots,
+  )
+  const snapshot = [...(values as PfCheckAccount[]), ...reserves]
 
   // Dieselbe Rechnung fuer Vorschau und Speichern.
   const draft = checkDraft({
@@ -103,7 +114,7 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
         month,
         items: draft.items,
         date,
-        accounts: values as PfCheckAccount[],
+        accounts: snapshot,
         early: view.early,
         earlyOverrides: draft.early,
         tracked: trackedByArea(transactions, categories, month, date),
@@ -116,7 +127,7 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
     if (!closing && todayISO() !== openedOn) return false
     const ok = await saveCheck(plan.id, {
       date,
-      accounts: values as PfCheckAccount[],
+      accounts: snapshot,
       early: draft.early,
       ticks: draft.ticks,
       projects: draft.projects,
@@ -149,7 +160,7 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
   const itemRow = (i: PfPlanItem, sub?: string, disabled = false) =>
     tickRow(
       i.id, i.name,
-      sub ?? (i.day || i.kind !== 'area' ? dayText(itemDate(i, month)) : ''),
+      sub ?? (i.day ? dayText(itemDate(i, month)) : i.kind === 'area' ? '' : 'Ohne Tag'),
       netAmount(i), draft.isOn(i),
       () => setTouched((t) => ({ ...t, [i.id]: !draft.isOn(i) })),
       disabled,
@@ -172,24 +183,25 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
       size="large"
       onClose={onClose}
       dirty={dirty}
-      confirm={{ label: closing ? 'Weiter' : 'Sichern', disabled: !complete || outdated, onConfirm: save }}
+      confirm={{ label: closing ? 'Weiter' : 'Sichern', disabled: !complete || outdated || potError, onConfirm: save }}
     >
       <div className="sticky -top-1 z-10 -mx-4 border-b border-sep bg-bg px-4 py-2" aria-live="polite">
         <div className="flex items-baseline justify-between gap-3">
           <span className="text-subhead text-label2">{closing ? 'Übrig' : 'Wirklich frei'}</span>
           <span className={`text-title2 font-bold tabular-nums ${result && result.free < 0 ? 'text-negative' : 'text-label'}`}>
-            {result && !txError ? signedMoney(result.free) : '–'}
+            {result && !txError && !potError ? signedMoney(result.free) : '–'}
           </span>
         </div>
         {!closing && (
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-footnote text-label2">noch pro Tag</span>
             <span className={`text-subhead tabular-nums ${result && result.free < 0 ? 'text-negative' : 'text-label2'}`}>
-              {result?.perDay != null && !txError ? signedMoney(result.perDay) : '–'}
+              {result?.perDay != null && !txError && !potError ? signedMoney(result.perDay) : '–'}
             </span>
           </div>
         )}
         {txError && <p className="text-footnote text-negative">Die Buchungen sind nicht vollständig geladen.</p>}
+        {potError && <p className="text-footnote text-negative">Die Spartöpfe sind nicht geladen. Lade die App neu.</p>}
         {outdated && (
           <p role="alert" className="text-footnote text-negative">
             Der Tag hat gewechselt. Schließ das Sheet und trag den Stand neu ein.
@@ -251,12 +263,29 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
           </details>
         )}
 
+        {reserves.length > 0 && (
+          <Group
+            header="Rücklagen auf diesen Konten"
+            footer="Eingeschaltete Spartöpfe liegen auf den Konten oben. Ihr Stand zählt nicht als frei. Liegt das Geld woanders, schalte den Topf aus."
+          >
+            {reserves.map((r) => (
+              <ToggleRow
+                key={r.account_id}
+                label={r.name}
+                hint={formatMoney(Number(pots.find((p) => p.id === r.account_id)?.current_amount ?? 0))}
+                checked={r.counted === true}
+                onChange={(on) => setTouchedPots((t) => ({ ...t, [r.account_id]: on }))}
+              />
+            ))}
+          </Group>
+        )}
+
         {(incomeItems.length > 0 || view.early.length > 0) && (
           <Group header="Schon eingegangen">
             {incomeItems.map((i) => itemRow(i))}
             {view.early.map((e) =>
               tickRow(
-                e.key, e.name, `${dayText(e.date)} · gehört zum ${monthName(shiftMonth(month, 1))}`,
+                e.key, e.name, `${e.undated ? 'Ohne Tag' : dayText(e.date)} · gehört zum ${monthName(shiftMonth(month, 1))}`,
                 e.amount, draft.isEarlyOn(e),
                 () => setTouchedEarly((t) => ({ ...t, [e.key]: !draft.isEarlyOn(e) })),
               ),

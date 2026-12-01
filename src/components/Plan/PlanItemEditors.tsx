@@ -31,7 +31,15 @@ const DeleteButton = ({ label, onClick, disabled }: { label: string; onClick: ()
 
 const NEW_GROUP = ' new'
 
-export function ItemEditor({ item, groups, ...p }: Common & { item: EditItem; groups: string[] }) {
+/** Gibt es die Vorlage eines Postens noch, kann sein Betrag fuer diesen Monat
+ *  abweichen. `source` ist der Stand, den "gilt weiter" wiederherstellt. */
+export interface TemplateLink {
+  source: number
+}
+
+export function ItemEditor({
+  item, groups, template, ...p
+}: Common & { item: EditItem; groups: string[]; template: TemplateLink | null }) {
   const [customGroup, setCustom] = useState(false)
   const isIncome = item.kind === 'income'
   const isFixed = item.kind === 'fixed'
@@ -47,8 +55,15 @@ export function ItemEditor({ item, groups, ...p }: Common & { item: EditItem; gr
         <AmountRow label="Betrag" allowZero value={item.amountText} onChange={(amountText) => p.onChange({ amountText })} onKeyDown={noSubmit} />
       </Group>
 
-      <Group footer="Der Tag bestimmt nur, was beim Kontostand-Eintrag schon angehakt ist.">
-        <SelectRow label={dayName} value={String(item.day ?? 1)} onChange={(v) => p.onChange({ day: Number(v) })}>
+      <Group
+        footer={
+          isIncome
+            ? 'Der Tag bestimmt, ab wann die Einnahme beim Kontostand vorgehakt ist. Ohne Tag gilt sie als schon eingegangen.'
+            : 'Der Tag bestimmt, ab wann der Posten beim Kontostand vorgehakt ist. Ohne Tag bleibt er offen, bis du ihn abhakst.'
+        }
+      >
+        <SelectRow label={dayName} value={item.day === null ? '' : String(item.day)} onChange={(v) => p.onChange({ day: v ? Number(v) : null })}>
+          <option value="">Kein Tag</option>
           {Array.from({ length: 31 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}.</option>)}
         </SelectRow>
         {isIncome && (
@@ -84,12 +99,21 @@ export function ItemEditor({ item, groups, ...p }: Common & { item: EditItem; gr
       {!isSaving && (
         <>
           <Group>
-            <ToggleRow
-              label="Nur in diesem Monat"
-              hint="Wird nicht in den nächsten Plan übernommen"
-              checked={item.one_off}
-              onChange={(one_off) => p.onChange({ one_off })}
-            />
+            {template ? (
+              <ToggleRow
+                label="Betrag nur in diesem Monat"
+                hint="Neue Pläne nehmen wieder den Betrag aus „Einnahmen & Fixkosten“"
+                checked={item.source_amount === null || item.one_off}
+                onChange={(only) => p.onChange({ source_amount: only ? null : template.source, one_off: false })}
+              />
+            ) : (
+              <ToggleRow
+                label="Nur in diesem Monat"
+                hint="Wird nicht in den nächsten Plan übernommen"
+                checked={item.one_off}
+                onChange={(one_off) => p.onChange({ one_off })}
+              />
+            )}
           </Group>
           <DeleteButton label="Aus dem Plan entfernen" onClick={p.onRemove} />
         </>

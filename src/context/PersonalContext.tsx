@@ -85,6 +85,8 @@ interface PersonalContextValue {
   /** true = die Umsaetze konnten nicht vollstaendig geladen werden. Dann darf
    *  nirgends eine Summe daraus gezeigt werden. */
   txError: boolean
+  /** Spartoepfe fehlen: dann waeren Ruecklagen faelschlich frei. */
+  potError: boolean
   batches:      PfImportBatch[]
   fixedCosts:   PfFixedCost[]
   incomes:      PfRecurringIncome[]
@@ -211,6 +213,7 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
   const [categories, setCategories]     = useState<PfCategory[]>([])
   const [transactions, setTransactions] = useState<PfTransaction[]>([])
   const [txError, setTxError]           = useState(false)
+  const [potError, setPotError]         = useState(false)
   const [batches, setBatches]           = useState<PfImportBatch[]>([])
   const [fixedCosts, setFixedCosts]     = useState<PfFixedCost[]>([])
   const [incomes, setIncomes]           = useState<PfRecurringIncome[]>([])
@@ -316,7 +319,13 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
     if (estRes.error) loadErr('Schätzposten konnten nicht geladen werden.')
     else setEstimates((estRes.data ?? []) as PfVariableEstimate[])
 
-    if (!potRes.error) setPots((potRes.data ?? []) as PfPot[])
+    if (potRes.error) {
+      if (!silent) setPotError(true)
+      loadErr('Spartöpfe konnten nicht geladen werden.')
+    } else {
+      setPotError(false)
+      setPots((potRes.data ?? []) as PfPot[])
+    }
     if (!debtRes.error) setDebts((debtRes.data ?? []) as PfDebt[])
 
     if (stepRes.error) {
@@ -801,6 +810,7 @@ export function PersonalProvider({ children }: { children: ReactNode }) {
   const value: PersonalContextValue = {
     reload,
     txError,
+    potError,
     loading,
     accounts,
     cashLocations,

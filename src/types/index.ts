@@ -311,6 +311,10 @@ export interface PfCheckAccount {
   /** Bei Konten: Stand (im Minus negativ). Bei Kreditkarten: offener Saldo. */
   amount: number
   is_credit: boolean
+  /** Kein Konto, sondern ein Spartopf (account_id ist dann seine id). */
+  pot?: boolean
+  /** Liegt auf den gezaehlten Konten; sonst ist amount 0. */
+  counted?: boolean
 }
 
 /** Eine Zeile je Person und Monat (pf_monthly_plan). */

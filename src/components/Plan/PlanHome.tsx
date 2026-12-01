@@ -278,6 +278,9 @@ function Overview({
             ) : (
               <>
                 <p className="text-subhead text-label2">Kontostand {signedMoney(check.balance)}</p>
+                {check.reserved > 0 && (
+                  <p className="text-footnote text-label2">davon Rücklagen {formatMoney(check.reserved)}</p>
+                )}
                 <p className={`mt-0.5 text-title2 font-bold tabular-nums ${check.free < 0 ? 'text-negative' : 'text-positive'}`}>
                   noch {signedMoney(check.perDay ?? 0)} pro Tag
                 </p>
