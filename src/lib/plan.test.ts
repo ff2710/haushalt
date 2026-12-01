@@ -282,7 +282,7 @@ describe('Vorschlag', () => {
   const previous = (): PfPlanItem[] => [
     item('income', 2000, { source_income_id: 'ri', source_amount: 2000, day: 28, day_prev_month: true }),
     item('fixed', 480, { source_fixed_cost_id: 'fc', source_amount: 500 }),
-    item('fixed', 50, { name: 'Nachzahlung', one_off: true }),
+    item('fixed', 50, { name: 'Einmalposten', one_off: true }),
     item('area', 300, { id: 'alt-bereich', name: 'Gastro', settled: true }),
     item('project', 90, { parent_id: 'alt-bereich', name: 'offen', planned_date: '2027-02-10' }),
     item('project', 40, { parent_id: 'alt-bereich', name: 'erledigt', done: true }),
@@ -293,7 +293,7 @@ describe('Vorschlag', () => {
   it('uebernimmt Anpassungen, aber keine erledigten Vorhaben und nichts Einmaliges', () => {
     const plan = proposeNextPlan('2027-03', previous(), [], same(), newId)
     expect(plan.map((i) => i.name).sort()).not.toContain('erledigt')
-    expect(plan.some((i) => i.name === 'Nachzahlung')).toBe(false)
+    expect(plan.some((i) => i.name === 'Einmalposten')).toBe(false)
     expect(plan.find((i) => i.source_fixed_cost_id === 'fc')?.amount).toBe(480)
     expect(plan.find((i) => i.kind === 'income')?.day_prev_month).toBe(true)
     const area = plan.find((i) => i.kind === 'area')!
