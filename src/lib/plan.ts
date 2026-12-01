@@ -177,13 +177,12 @@ export function earlyIncomes(
   // Vorlage faellt weg, eine geaenderte zaehlt mit neuem Betrag.
   const fromCurrent = () =>
     currentItems
-      .filter((i) => !i.one_off)
       .flatMap((i) => {
         const ri = templates.find((t) => t.id === i.source_income_id)
-        if (!ri) return [i]
+        if (!ri) return i.one_off ? [] : [i]
         const now = recurringAmountForMonth(ri, next)
         if (now <= 0) return []
-        const changed = i.source_amount === null || cents(now) !== cents(i.source_amount)
+        const changed = i.one_off || i.source_amount === null || cents(now) !== cents(i.source_amount)
         return [changed ? { ...i, amount: now } : i]
       })
   const source: EarlySource[] = nextItems ?? fromCurrent()
@@ -303,11 +302,14 @@ export const reservedAmount = (accounts: Balance[]): number =>
   euro(sum(accounts.filter((a) => a.pot), (a) => cents(a.amount)))
 
 /**
- * Die Spartoepfe als Eintraege der Kontostand-Momentaufnahme.
+ * Die Spartoepfe als Eintraege der Kontostand-Momentaufnahme — auch leere, damit
+ * spaeter erkennbar ist, dass Ruecklagen schon beruecksichtigt wurden.
  *
- * Ob ein Topf auf den gezaehlten Konten liegt: der eigene Antipper; sonst bei
- * verknuepftem Konto, ob dieses gezaehlt wird; sonst die letzte Antwort. Wurde
- * noch nie gefragt, zaehlt er als reserviert — nie zu rosig.
+ * Ob ein Topf auf den gezaehlten Konten liegt:
+ *  - der eigene Antipper
+ *  - bei verknuepftem Konto: ob dieses gezaehlt wird. Wurde davon abgewichen,
+ *    gilt die Abweichung weiter, solange sich am Konto nichts aendert.
+ *  - ohne Konto: die letzte Antwort; noch nie gefragt = reserviert (nie zu rosig)
  *
  * is_credit = true: auch ein noch nicht neu geladenes Geraet zieht den Betrag
  * dann ab statt ihn dazuzuzaehlen.
@@ -319,28 +321,59 @@ export function potReserves(
   history: PfCheckAccount[][],
   touched: Record<string, boolean>,
 ): PfCheckAccount[] {
-  const lastAnswer = (id: string) => {
+  const lastEntry = (id: string) => {
     for (const snapshot of history) {
       const entry = snapshot.find((a) => a.pot && a.account_id === id)
-      if (entry) return entry.counted
+      if (entry) return entry
     }
     return undefined
   }
-  return pots
-    .filter((p) => cents(p.current_amount) > 0)
-    .map((p) => {
-      const counted =
-        touched[p.id] ??
-        (p.account_id ? countedAccounts.includes(p.account_id) : (lastAnswer(p.id) ?? true))
-      return {
-        account_id: p.id,
-        name: p.name,
-        amount: counted ? Number(p.current_amount) : 0,
-        is_credit: true,
-        pot: true,
-        counted,
-      }
-    })
+  return pots.map((p) => {
+    const last = lastEntry(p.id)
+    const byAccount = p.account_id ? countedAccounts.includes(p.account_id) : null
+    const remembered =
+      byAccount === null
+        ? (last?.counted ?? true)
+        : last?.override && last.counted !== byAccount ? Boolean(last.counted) : byAccount
+    const counted = touched[p.id] ?? remembered
+    return {
+      account_id: p.id,
+      name: p.name,
+      amount: counted ? Number(p.current_amount) : 0,
+      is_credit: true,
+      pot: true,
+      counted,
+      ...(byAccount !== null && counted !== byAccount ? { override: true } : {}),
+    }
+  })
+}
+
+/**
+ * Die Spartopf-Staende, die zum Kontostand passen:
+ *  - Wird ein erledigtes Vorhaben im selben Schritt wieder geoeffnet, geht sein
+ *    Abzug zurueck in den Topf.
+ *  - Beim Stand vom Monatsletzten zaehlen Abbuchungen nicht, die danach fuer
+ *    Vorhaben eines SPAETEREN Monats passiert sind.
+ */
+export function potsForCheck<P extends { id: string; current_amount: number }>(
+  pots: P[],
+  items: Pick<PfPlanItem, 'id' | 'plan_id' | 'pot_booked_amount' | 'pot_booked_pot_id' | 'done_at'>[],
+  reopened: ReadonlySet<string>,
+  /** Plaene spaeterer Monate. */
+  laterPlans: ReadonlySet<string> = new Set(),
+  /** Tag des Kontostands; Abbuchungen bis dahin bleiben. */
+  date = '',
+): P[] {
+  const back = new Map<string, number>()
+  for (const i of items) {
+    if (!i.pot_booked_pot_id || i.pot_booked_amount === null) continue
+    const later = laterPlans.has(i.plan_id) && (i.done_at ?? '').slice(0, 10) > date
+    if (reopened.has(i.id) || later)
+      back.set(i.pot_booked_pot_id, (back.get(i.pot_booked_pot_id) ?? 0) + cents(i.pot_booked_amount))
+  }
+  return pots.map((p) =>
+    back.has(p.id) ? { ...p, current_amount: euro(cents(p.current_amount) + back.get(p.id)!) } : p,
+  )
 }
 
 export interface CheckInput {
@@ -638,9 +671,12 @@ export function proposeNextPlan(
     // Ein einmaliger Bereich mit offenen Vorhaben bleibt als Huelle bestehen,
     // sonst verschwaenden die Vorhaben still.
     const shell = old.kind === 'area' && old.one_off && openProjects.some((p) => p.parent_id === old.id)
-    if (old.one_off && !shell) continue
+    // Bei einem Posten aus einer Vorlage heisst "nur dieser Monat": nur der
+    // Betrag. Er bleibt mit Tag und Gruppe, zum Betrag der Vorlage.
+    const templated = sourceOf(old) !== null
+    if (old.one_off && !shell && !templated) continue
     let amount = shell ? 0 : Number(old.amount)
-    let sourceAmount = old.source_amount === null ? null : Number(old.source_amount)
+    let sourceAmount = old.source_amount === null || old.one_off ? null : Number(old.source_amount)
     const master = templateAmount(old, month, t)
     if (master !== null) {
       if (master <= 0) continue
@@ -649,7 +685,7 @@ export function proposeNextPlan(
     }
     const id = newId()
     idMap.set(old.id, id)
-    items.push({ ...toDraft(old), id, amount, source_amount: sourceAmount, one_off: shell ? false : old.one_off })
+    items.push({ ...toDraft(old), id, amount, source_amount: sourceAmount, one_off: shell || templated ? false : old.one_off })
   }
 
   // Offene Vorhaben wandern mit.

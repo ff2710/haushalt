@@ -45,7 +45,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     what: 'Beim ersten Mal füllt die App den Plan aus deinen Einnahmen, Fixkosten, Schätzposten und Kategorien vor. Jeder weitere neue Monat entsteht aus dem Plan davor. Erledigte Vorhaben werden nicht übernommen.',
     daily: [
       'Ab dem 25. bietet „Finanzen“ an, den nächsten Monat zu planen. Ändern kannst du einen Plan über „Ändern“ oben rechts.',
-      'Beträge änderst du direkt in der Liste. Tipp auf einen Namen für Tag, Gruppe und mehr. Beim ersten Plan sind die Tage noch leer.',
+      'Beträge änderst du direkt in der Liste. Tipp auf einen Namen für Tag, Gruppe und mehr. Beim ersten Plan sind die Tage noch leer. In Plänen, die du am 1.12. angelegt hast, kann noch überall der 1. stehen: Stell echte Tage ein oder wähl „Kein Tag“.',
       'Was du in einem Plan änderst, gilt auch in den folgenden neuen Plänen weiter, bis du es wieder änderst oder sich bei „Einnahmen & Fixkosten“ der Betrag ändert.',
       'Soll ein Betrag aus „Einnahmen & Fixkosten“ nur diesen Monat anders sein, schalte beim Posten „Betrag nur in diesem Monat“ ein. Neue Pläne nehmen dann wieder den Betrag von dort; Tag und Gruppe bleiben. Ohne den Schalter steht an der Zeile, dass dein Betrag so bleibt.',
       'Bei selbst angelegten Posten heißt der Schalter „Nur in diesem Monat“: Sie fehlen dann im nächsten neuen Plan.',
@@ -71,7 +71,7 @@ export const HELP: Record<HelpId, HelpTopic> = {
     what: 'Etwas Bestimmtes, das du in einem Bereich vorhast, etwa Karten oder ein Ausflug. Ein Vorhaben kommt zum Monatsbetrag des Bereichs dazu.',
     daily: [
       'Leg es beim Planen im Bereich an, auf Wunsch mit Datum.',
-      'Zahlt ein Spartopf einen Teil, schalte „Teil aus einem Spartopf“ ein. Solange das Vorhaben offen ist, ist nur der Rest reserviert. Den Teil aus dem Topf überweist du selbst. Holst du ihn schon vor dem Bezahlen auf dein Alltagskonto, zeigt die App ihn bis zum Erledigen als frei.',
+      'Zahlt ein Spartopf einen Teil, schalte „Teil aus einem Spartopf“ ein. Solange das Vorhaben offen ist, ist nur der Rest reserviert. Den Teil aus dem Topf überweist du selbst. Holst du ihn schon vor dem Bezahlen auf ein Konto, das du mitzählst, schalte den Topf beim Kontostand unter „Rücklagen“ ein, sonst gilt der Anteil als frei.',
       'Ist es erledigt, tipp in der Übersicht auf den Bereich und dann auf den Kreis. Du kannst den tatsächlichen Betrag eintragen und den Stand des Spartopfs um den Anteil senken lassen. Wieder öffnen nimmt das zurück.',
       'Offene Vorhaben wandern mit, wenn der nächste Plan neu angelegt wird; ein vergangenes Datum entfällt. Erledigst du eines danach noch im alten Monat, entfern es im neuen Plan. Ist der nächste Plan schon gespeichert, kommt nichts von allein dazu.',
     ],

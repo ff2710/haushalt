@@ -3,7 +3,7 @@
 
 import type { PfCategory, PfPlan, PfPlanItem, PfRecurringIncome, PfTransaction } from '../types'
 import {
-  carriedFrom, closeSummary, computeCheck, earlyIncomes, fixedPaidByArea, lastDay, planTotals, plannedPerDay, shiftMonth, trackedByArea,
+  carriedFrom, closeSummary, computeCheck, earlyIncomes, fixedPaidByArea, lastDay, planTotals, plannedPerDay, reservedAmount, shiftMonth, trackedByArea,
   type CheckResult, type CloseSummary, type EarlyIncome, type PlanTotals,
 } from './plan'
 
@@ -118,7 +118,14 @@ export function monthView(
   const { plan, items, early, check, atEnd } = checkOf(month, plans, ...input)
 
   const totals = planTotals(items)
-  const basis = plan && (plan.close_date || atEnd) ? carriedBefore(month, plans, ...input) : null
+  let basis = plan && (plan.close_date || atEnd) ? carriedBefore(month, plans, ...input) : null
+  // Ein frueherer Stand ohne jede Ruecklagen-Angabe (aelter als die Funktion)
+  // enthaelt das Topfgeld noch als frei. Damit zu vergleichen waere falsch —
+  // dann ist das Mitgebrachte unbekannt.
+  if (basis && plan && !plan.close_date && reservedAmount(plan.check_accounts) > 0) {
+    const before = plans.find((p) => p.year_month === basis!.month)!
+    if (!before.check_accounts.some((a) => a.pot)) basis = null
+  }
   const close =
     plan && plan.close_date && plan.close_free !== null
       ? closeSummary(

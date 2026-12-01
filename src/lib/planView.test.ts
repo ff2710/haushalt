@@ -113,6 +113,17 @@ describe('Abschlusszahlen', () => {
     const v = monthView('2027-03', [jan, feb, endCheck], items, [], cats)
     expect(v.close).toMatchObject({ carried: 100, fromMonth: 360 })
   })
+  it('vergleicht nicht mit einem Stand aus der Zeit ohne Ruecklagen', () => {
+    const feb = plan('2027-02', { close_date: '2027-02-28', close_free: 1500 })
+    const reserve = { account_id: 't', name: 'Topf', amount: 100, is_credit: true, pot: true, counted: true }
+    const now = { ...endCheck, check_accounts: [...endCheck.check_accounts, reserve] }
+    const v = monthView('2027-03', [feb, now], items, [], cats)
+    expect(v.close).toMatchObject({ free: 360, carried: null })
+    expect(v.carriedMonth).toBeNull()
+    // Hatte der fruehere Stand schon Ruecklagen (auch leere), gilt er.
+    const known = { ...feb, close_free: 200, check_accounts: [{ ...reserve, amount: 0 }] }
+    expect(monthView('2027-03', [known, now], items, [], cats).close).toMatchObject({ carried: 200 })
+  })
   it('sperrt fruehere Monate, sobald ein spaeterer abgeschlossen ist', () => {
     const all = [
       plan('2027-01'),

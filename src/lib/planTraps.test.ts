@@ -1,7 +1,7 @@
 // Drei Stolperfallen des Monatsplans. Alle Betraege sind erfunden.
 import { describe, expect, it } from 'vitest'
 import {
-  availableFromTemplates, checkBalance, computeCheck, potReserves, proposeFirstPlan,
+  availableFromTemplates, checkBalance, computeCheck, earlyIncomes, potReserves, potsForCheck, proposeFirstPlan,
   proposeNextPlan, reservedAmount, suggestSettled, type Templates,
 } from './plan'
 import type { PfCheckAccount, PfFixedCost, PfPlanItem, PfPlanItemDraft, PfRecurringIncome } from '../types'
@@ -40,6 +40,13 @@ describe('Betrag nur in diesem Monat', () => {
   it('behaelt dabei Tag und Gruppe', () => {
     const prev = changed(null).map((i) => (i.source_fixed_cost_id ? { ...i, day: 3, group_name: 'Wohnen' } : i))
     expect(rent(proposeNextPlan('2027-04', prev, [], templates, newId))).toMatchObject({ day: 3, group_name: 'Wohnen' })
+  })
+  it('behandelt das alte "nur dieser Monat" eines Vorlagen-Postens genauso', () => {
+    const prev = changed(500).map((i) => (i.source_fixed_cost_id ? { ...i, day: 3, one_off: true } : i))
+    expect(rent(proposeNextPlan('2027-04', prev, [], templates, newId))).toMatchObject({ amount: 500, day: 3, one_off: false })
+    const salary = asItems(march()).map((i) =>
+      i.kind === 'income' ? { ...i, amount: 2300, one_off: true, day: 28, day_prev_month: true } : i)
+    expect(earlyIncomes('2027-03', salary, null, [ri])[0].amount).toBe(2000)
   })
   it('bietet Entferntes zum Wiederaufnehmen an, Vorhandenes nicht', () => {
     const without = march().filter((d) => !d.source_fixed_cost_id)
@@ -81,8 +88,46 @@ describe('Ruecklagen', () => {
     const off = potReserves([pot('a', 300)], ['g'], [], { a: false })
     expect(potReserves([pot('a', 350)], ['g'], [[giro], off], {})[0].counted).toBe(false)
   })
-  it('laesst leere Toepfe weg', () => {
-    expect(potReserves([pot('a', 0)], ['g'], [], {})).toEqual([])
+  it('haelt auch leere Toepfe fest, ohne etwas abzuziehen', () => {
+    expect(potReserves([pot('a', 0)], ['g'], [], {})[0]).toMatchObject({ pot: true, amount: 0 })
+  })
+  it('merkt sich ein Abweichen vom verknuepften Konto, in beide Richtungen', () => {
+    for (const [account, choice] of [['tagesgeld', true], ['g', false]] as const) {
+      const first = potReserves([pot('a', 300, account)], ['g'], [], { a: choice })
+      expect(first[0]).toMatchObject({ counted: choice, override: true })
+      const second = potReserves([pot('a', 300, account)], ['g'], [first], {})
+      expect(second[0]).toMatchObject({ counted: choice, override: true })
+    }
+  })
+  it('folgt wieder dem Konto, sobald sich daran etwas aendert', () => {
+    const first = potReserves([pot('a', 300, 'tagesgeld')], ['g'], [], { a: true })
+    const now = potReserves([pot('a', 300, 'tagesgeld')], ['g', 'tagesgeld'], [first], {})
+    expect(now[0].counted).toBe(true)
+    expect(now[0].override).toBeUndefined()
+  })
+  it('rechnet beim Wiederoeffnen eines Vorhabens den Abzug in den Topf zurueck', () => {
+    const items = [{ id: 'v', plan_id: 'p', pot_booked_amount: 300, pot_booked_pot_id: 'a', done_at: '2027-03-05T10:00:00Z' }]
+    const [adjusted] = potsForCheck([pot('a', 0, 'g')], items, new Set(['v']))
+    expect(adjusted.current_amount).toBe(300)
+    // 1000 auf dem Konto, Vorhaben 500 davon 300 aus dem Topf: frei sind 500.
+    const open = { kind: 'project', amount: 500, pot_id: 'a', pot_amount: 300, done: false } as PfPlanItem
+    const r = computeCheck({
+      month: '2027-03', items: [{ ...asItems([])[0], ...open, id: 'v', parent_id: 'b' }, { id: 'b', kind: 'area', amount: 0, category_id: null } as PfPlanItem],
+      date: '2027-03-10', accounts: [giro, ...potReserves([adjusted], ['g'], [], {})],
+      early: [], earlyOverrides: {}, tracked: new Map(),
+    })
+    expect(r.free).toBe(500)
+  })
+  it('nimmt beim Monatsendstand spaetere Abbuchungen des Folgemonats zurueck, eigene nicht', () => {
+    const booked = (id: string, plan_id: string, done_at: string) =>
+      ({ id, plan_id, pot_booked_amount: 100, pot_booked_pot_id: 'a', done_at })
+    const items = [
+      booked('neu', 'april', '2027-04-02T10:00:00Z'),
+      booked('frueh', 'april', '2027-03-30T10:00:00Z'),
+      booked('eigen', 'maerz', '2027-04-02T10:00:00Z'),
+    ]
+    const [p] = potsForCheck([pot('a', 200)], items, new Set(), new Set(['april']), '2027-03-31')
+    expect(p.current_amount).toBe(300)
   })
   it('zieht auch ein nicht neu geladenes Geraet ab (Eintrag wie eine Kreditkarte)', () => {
     const [entry] = potReserves([pot('a', 300)], ['g'], [], {})

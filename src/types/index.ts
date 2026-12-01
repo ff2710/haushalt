@@ -315,6 +315,8 @@ export interface PfCheckAccount {
   pot?: boolean
   /** Liegt auf den gezaehlten Konten; sonst ist amount 0. */
   counted?: boolean
+  /** Weicht bewusst vom verknuepften Konto ab. */
+  override?: boolean
 }
 
 /** Eine Zeile je Person und Monat (pf_monthly_plan). */

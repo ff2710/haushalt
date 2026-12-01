@@ -94,7 +94,11 @@ export default function PlanEditor({ month, focusAreaId, onSaved, onClose }: Pro
     if (master === null) return i.one_off ? 'nur dieser Monat' : ''
     const differs = Math.round(toNumbers(i).amount * 100) !== Math.round(master * 100)
     if (i.source_amount === null || i.one_off) return differs ? 'Betrag nur dieser Monat' : ''
-    return differs ? `bleibt so in neuen Plänen (Vorlage ${formatMoney(master)})` : ''
+    if (!differs) return ''
+    // Eigener Betrag bleibt nur, solange sich an der Vorlage nichts geaendert hat.
+    return Math.round(i.source_amount * 100) === Math.round(master * 100)
+      ? `bleibt so in neuen Plänen (Vorlage ${formatMoney(master)})`
+      : `neue Pläne nehmen ${formatMoney(master)}`
   }
 
   const update = (id: string, patch: Partial<EditItem>) =>

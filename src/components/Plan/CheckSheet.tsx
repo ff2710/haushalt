@@ -10,7 +10,7 @@ import { usePlan } from '../../context/PlanContext'
 import { usePersonal } from '../../context/PersonalContext'
 import type { MonthView } from '../../lib/planView'
 import {
-  computeCheck, fixedPaidByArea, lastDay, netAmount, itemDate, potReserves, shiftMonth, trackedByArea,
+  computeCheck, fixedPaidByArea, lastDay, netAmount, itemDate, potReserves, potsForCheck, shiftMonth, trackedByArea,
 } from '../../lib/plan'
 import { dayText, monthName, signedMoney } from '../../lib/planText'
 import { parseEuroInput } from '../../lib/amount'
@@ -35,7 +35,7 @@ interface Entry {
 }
 
 export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
-  const { plans, saveCheck } = usePlan()
+  const { plans, items: allItems, saveCheck } = usePlan()
   const { accounts, pots, transactions, categories, txError, potError } = usePersonal()
   const plan = view.plan!
   const { month } = view
@@ -88,8 +88,15 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
     }
   })
   const complete = chosen.length > 0 && values.every((v) => v !== null)
-  const reserves = potReserves(
+  const potsThen = potsForCheck(
     pots,
+    allItems,
+    new Set(view.items.filter((i) => i.done && touched[i.id] === false).map((i) => i.id)),
+    closing ? new Set(plans.filter((p) => p.year_month > month).map((p) => p.id)) : undefined,
+    date,
+  )
+  const reserves = potReserves(
+    potsThen,
     chosen.map((a) => a.id),
     plans
       .filter((p) => p.year_month <= month)
@@ -98,6 +105,8 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
     touchedPots,
   )
   const snapshot = [...(values as PfCheckAccount[]), ...reserves]
+  const potAmount = (id: string) => Number(potsThen.find((p) => p.id === id)?.current_amount ?? 0)
+  const reserveRows = reserves.filter((r) => potAmount(r.account_id) > 0)
 
   // Dieselbe Rechnung fuer Vorschau und Speichern.
   const draft = checkDraft({
@@ -263,16 +272,21 @@ export default function CheckSheet({ view, mode, onSaved, onClose }: Props) {
           </details>
         )}
 
-        {reserves.length > 0 && (
+        {reserveRows.length > 0 && (
           <Group
             header="Rücklagen auf diesen Konten"
-            footer="Eingeschaltete Spartöpfe liegen auf den Konten oben. Ihr Stand zählt nicht als frei. Liegt das Geld woanders, schalte den Topf aus."
+            footer={
+              'Eingeschaltete Spartöpfe liegen auf den Konten oben. Ihr Stand zählt nicht als frei. Liegt das Geld woanders, schalte den Topf aus.' +
+              (closing && todayISO() > date
+                ? ` Es sind die heutigen Stände. Hast du einen Topf seit dem ${dayText(date)} selbst geändert, passt die Rücklage nicht.`
+                : '')
+            }
           >
-            {reserves.map((r) => (
+            {reserveRows.map((r) => (
               <ToggleRow
                 key={r.account_id}
                 label={r.name}
-                hint={formatMoney(Number(pots.find((p) => p.id === r.account_id)?.current_amount ?? 0))}
+                hint={formatMoney(potAmount(r.account_id))}
                 checked={r.counted === true}
                 onChange={(on) => setTouchedPots((t) => ({ ...t, [r.account_id]: on }))}
               />
