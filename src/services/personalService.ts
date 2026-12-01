@@ -124,11 +124,17 @@ export const fetchTransactions = () =>
 /** Vergleichsdaten fuer die Dubletten-Pruefung (Datumsfenster aus dedupWindow).
  *  RLS liefert ausschliesslich eigene Zeilen. */
 export async function fetchTransactionsInRange(from: string, to: string) {
-  return supabase
-    .from(TABLE.PF_TRANSACTIONS)
-    .select('*')
-    .gte('date', from)
-    .lte('date', to)
+  // Vollstaendig: was hier fehlt, wuerde beim Import doppelt angelegt.
+  return fetchAll<PfTransaction>((first, last) =>
+    supabase
+      .from(TABLE.PF_TRANSACTIONS)
+      .select('*', { count: 'exact' })
+      .gte('date', from)
+      .lte('date', to)
+      .order('date', { ascending: false })
+      .order('id', { ascending: true })
+      .range(first, last),
+  )
 }
 
 export async function addTransaction(data: PfTransactionInput) {
