@@ -308,7 +308,7 @@ export const reservedAmount = (accounts: Balance[]): number =>
  * Ob ein Topf auf den gezaehlten Konten liegt:
  *  - der eigene Antipper
  *  - bei verknuepftem Konto: ob dieses gezaehlt wird. Wurde davon abgewichen,
- *    gilt die Abweichung weiter, solange sich am Konto nichts aendert.
+ *    gilt die eigene Wahl weiter, solange der Topf an diesem Konto haengt.
  *  - ohne Konto: die letzte Antwort; noch nie gefragt = reserviert (nie zu rosig)
  *
  * is_credit = true: auch ein noch nicht neu geladenes Geraet zieht den Betrag
@@ -331,11 +331,14 @@ export function potReserves(
   return pots.map((p) => {
     const last = lastEntry(p.id)
     const byAccount = p.account_id ? countedAccounts.includes(p.account_id) : null
+    const kept = byAccount !== null && last?.override === true && last.link === p.account_id
     const remembered =
-      byAccount === null
-        ? (last?.counted ?? true)
-        : last?.override && last.counted !== byAccount ? Boolean(last.counted) : byAccount
+      byAccount === null ? (last?.counted ?? true) : kept ? Boolean(last!.counted) : byAccount
     const counted = touched[p.id] ?? remembered
+    // Eine eigene Wahl entsteht durch Abweichen; wer auf den Vorschlag
+    // zurueckschaltet, gibt sie auf.
+    const override =
+      byAccount !== null && (p.id in touched ? counted !== byAccount : kept || counted !== byAccount)
     return {
       account_id: p.id,
       name: p.name,
@@ -343,9 +346,16 @@ export function potReserves(
       is_credit: true,
       pot: true,
       counted,
-      ...(byAccount !== null && counted !== byAccount ? { override: true } : {}),
+      ...(override ? { override: true, link: p.account_id! } : {}),
     }
   })
+}
+
+/** Der Kalendertag eines Zeitstempels auf diesem Geraet (nicht in UTC). */
+const localDay = (timestamp: string) => {
+  const d = new Date(timestamp)
+  const two = (x: number) => String(x).padStart(2, '0')
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
 }
 
 /**
@@ -367,7 +377,7 @@ export function potsForCheck<P extends { id: string; current_amount: number }>(
   const back = new Map<string, number>()
   for (const i of items) {
     if (!i.pot_booked_pot_id || i.pot_booked_amount === null) continue
-    const later = laterPlans.has(i.plan_id) && (i.done_at ?? '').slice(0, 10) > date
+    const later = laterPlans.has(i.plan_id) && i.done_at !== null && localDay(i.done_at) > date
     if (reopened.has(i.id) || later)
       back.set(i.pot_booked_pot_id, (back.get(i.pot_booked_pot_id) ?? 0) + cents(i.pot_booked_amount))
   }

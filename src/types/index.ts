@@ -317,6 +317,8 @@ export interface PfCheckAccount {
   counted?: boolean
   /** Weicht bewusst vom verknuepften Konto ab. */
   override?: boolean
+  /** Das Konto, an dem der Topf beim Abweichen hing. */
+  link?: string
 }
 
 /** Eine Zeile je Person und Monat (pf_monthly_plan). */

@@ -99,11 +99,17 @@ describe('Ruecklagen', () => {
       expect(second[0]).toMatchObject({ counted: choice, override: true })
     }
   })
-  it('folgt wieder dem Konto, sobald sich daran etwas aendert', () => {
-    const first = potReserves([pot('a', 300, 'tagesgeld')], ['g'], [], { a: true })
-    const now = potReserves([pot('a', 300, 'tagesgeld')], ['g', 'tagesgeld'], [first], {})
-    expect(now[0].counted).toBe(true)
-    expect(now[0].override).toBeUndefined()
+  it('behaelt die eigene Wahl, auch wenn das Konto einmal mitgezaehlt wird', () => {
+    const p = pot('a', 300, 'tagesgeld')
+    const first = potReserves([p], ['g'], [], { a: true })
+    const once = potReserves([p], ['g', 'tagesgeld'], [first], {})
+    expect(potReserves([p], ['g'], [once, first], {})[0].counted).toBe(true)
+  })
+  it('vergisst die Wahl beim Umhaengen an ein anderes Konto oder beim Zurueckschalten', () => {
+    const off = potReserves([pot('a', 300, 'g')], ['g', 'h'], [], { a: false })
+    expect(potReserves([pot('a', 300, 'h')], ['g', 'h'], [off], {})[0].counted).toBe(true)
+    const back = potReserves([pot('a', 300, 'g')], ['g'], [off], { a: true })
+    expect(back[0].override).toBeUndefined()
   })
   it('rechnet beim Wiederoeffnen eines Vorhabens den Abzug in den Topf zurueck', () => {
     const items = [{ id: 'v', plan_id: 'p', pot_booked_amount: 300, pot_booked_pot_id: 'a', done_at: '2027-03-05T10:00:00Z' }]
